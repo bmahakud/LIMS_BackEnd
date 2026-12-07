@@ -14,10 +14,18 @@ class SampleStatus(models.TextChoices):
     QA_REVIEW = 'QA_REVIEW', 'QA Outlier & Tolerance Review'
     REPORT_ISSUED = 'REPORT_ISSUED', 'Inspection Certificate Released'
     STORED = 'STORED', 'Archived in Counter-Sample Storage'
-    
+
     # Exception states
     HELD_DAMAGED = 'HELD_DAMAGED', 'Held: Packaging Damage / Moisture Exposure'
     REJECTED = 'REJECTED', 'Rejected / Non-Compliant Lot'
+
+
+class SampleCategory(models.TextChoices):
+    BRICKS = 'BRICKS', 'Bricks'
+    CASTABLE = 'CASTABLE', 'Castable / Monolithic'
+    INSULATION = 'INSULATION', 'Insulation'
+    MORTAR = 'MORTAR', 'Mortar / Jointing Mix'
+    OTHER = 'OTHER', 'Other / Custom Refractory'
 
 
 class Sample(models.Model):
@@ -25,14 +33,27 @@ class Sample(models.Model):
     Permanent laboratory sample parent entity. Retains single permanent record across facilities.
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    sample_code = models.CharField(max_length=50, unique=True, db_index=True, help_text="e.g. DC-SMP-2026-0842")
+    sample_code = models.CharField(max_length=50, unique=True, db_index=True, help_text="e.g. Lot 10 kka/01 or DC-SMP-2026-0842")
+    crc_code = models.CharField(max_length=50, unique=True, null=True, blank=True, db_index=True, help_text="CRC Lab Code e.g. 87563")
+    qr_code_token = models.CharField(max_length=64, unique=True, null=True, blank=True, db_index=True, help_text="Unique barcode/QR scan token")
     material_lot = models.ForeignKey(MaterialLot, on_delete=models.PROTECT, related_name='samples')
     current_facility = models.ForeignKey(Facility, on_delete=models.PROTECT, related_name='housed_samples')
+    sample_category = models.CharField(max_length=30, choices=SampleCategory.choices, default=SampleCategory.BRICKS)
     status = models.CharField(max_length=30, choices=SampleStatus.choices, default=SampleStatus.REGISTERED)
     quantity_bricks = models.PositiveIntegerField(help_text="Whole refractory brick units in lot delivery")
     sampling_date = models.DateField()
     sampled_by = models.CharField(max_length=150, help_text="Inspector who sampled per ISO 5022 / R-01")
-    is_counter_sample = models.BooleanField(default=False, help_text="Retained 24 months per Procedure R-01 §6")
+    lead_time_days = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Lead time required for testing (R-01 checklist)")
+    expected_start_date = models.DateField(null=True, blank=True, help_text="Expected start date of testing (R-01 checklist)")
+    is_counter_sample = models.BooleanField(default=False, help_text="Retained per Procedure R-01 for future reference")
+    retest_of = models.ForeignKey(
+        'self',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='retest_samples',
+        help_text="Links a retest sample (e.g. 87563-RT1) to its original sample record",
+    )
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -40,8 +61,45 @@ class Sample(models.Model):
     class Meta:
         ordering = ['-created_at']
 
+    def save(self, *args, **kwargs):
+        if not self.qr_code_token:
+            self.qr_code_token = f"DCQR-{uuid.uuid4().hex[:12].upper()}"
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.sample_code} ({self.material_lot.lot_number}) [{self.get_status_display()}]"
+
+
+class SampleTestChecklist(models.Model):
+    """
+    Digital version of Danieli Corus Procedure R-01 Page 5 Checklist.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sample = models.OneToOneField(Sample, on_delete=models.CASCADE, related_name='test_checklist')
+    tests_selected = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="List of selected TestCategory codes e.g. ['AP', 'BD', 'CCS', 'PLC', 'CREEP', 'RUL', 'CHEMICAL_ANALYSIS']",
+    )
+    ccs_temp_c = models.PositiveIntegerField(null=True, blank=True)
+    ccs_soaking_hours = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
+    plc_temp_c = models.PositiveIntegerField(null=True, blank=True)
+    plc_soaking_hours = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
+    tc_temperatures_c = models.JSONField(default=list, blank=True, help_text="Thermal Conductivity temperatures [T1, T2, T3, T4]")
+    chemical_elements = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Selected chemical elements e.g. ['Al2O3', 'SiO2', 'Fe2O3', 'TiO2', 'K2O', 'Na2O', 'CaO', 'MgO', 'P2O5']",
+    )
+    other_tests_description = models.TextField(blank=True)
+    testing_standards_followed = models.TextField(blank=True, default='DC Procedure R-01 / ISO Standards')
+    remarks = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='created_checklists')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"R-01 Checklist for {self.sample.sample_code} ({len(self.tests_selected)} tests)"
 
 
 class SampleCollection(models.Model):
@@ -88,7 +146,8 @@ class SamplePhoto(models.Model):
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     sample = models.ForeignKey(Sample, on_delete=models.CASCADE, related_name='photos')
-    image_url = models.CharField(max_length=500, help_text="Stored asset URL")
+    image = models.ImageField(upload_to='sample_photos/', null=True, blank=True)
+    image_url = models.CharField(max_length=500, blank=True, default='', help_text="Stored asset URL")
     caption = models.CharField(max_length=255)
     is_damage_evidence = models.BooleanField(default=False)
     uploaded_at = models.DateTimeField(auto_now_add=True)

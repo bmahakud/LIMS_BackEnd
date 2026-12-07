@@ -16,17 +16,22 @@ class TestDefinitionSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'code', 'name', 'discipline', 'default_unit',
             'specimen_requirement_desc', 'standard_turnaround_days',
-            'is_active', 'methods'
+            'is_active', 'methods',
         ]
 
 
 class SpecificationLimitSerializer(serializers.ModelSerializer):
     test_code = serializers.CharField(source='test_definition.code', read_only=True)
     test_name = serializers.CharField(source='test_definition.name', read_only=True)
+    material_name = serializers.CharField(source='material.name', read_only=True, allow_null=True)
 
     class Meta:
         model = SpecificationLimit
-        fields = ['id', 'test_definition', 'test_code', 'test_name', 'material_grade', 'min_value', 'max_value', 'unit', 'is_critical']
+        fields = [
+            'id', 'specification_set', 'test_definition', 'test_code', 'test_name',
+            'material', 'material_name', 'material_grade', 'parameter_code',
+            'min_value', 'max_value', 'unit', 'display_spec_text', 'is_critical',
+        ]
 
 
 class SpecificationSetSerializer(serializers.ModelSerializer):
@@ -39,7 +44,11 @@ class SpecificationSetSerializer(serializers.ModelSerializer):
 
 class TestPlanTemplateSerializer(serializers.ModelSerializer):
     methods = TestMethodSerializer(many=True, read_only=True)
+    material_name = serializers.CharField(source='material.name', read_only=True, allow_null=True)
 
     class Meta:
         model = TestPlanTemplate
-        fields = ['id', 'name', 'description', 'methods', 'is_active']
+        fields = [
+            'id', 'name', 'description', 'material', 'material_name',
+            'material_category', 'methods', 'is_active',
+        ]

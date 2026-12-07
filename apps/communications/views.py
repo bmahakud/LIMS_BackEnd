@@ -1,10 +1,13 @@
-from rest_framework import status
+from django.utils import timezone
+from rest_framework import status, viewsets, permissions, filters
+from rest_framework.decorators import action
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.throttling import AnonRateThrottle
 from drf_spectacular.utils import extend_schema
-from .serializers import InquiryCreateSerializer
+from .models import Inquiry, Notification, DevicePushToken
+from .serializers import InquiryCreateSerializer, NotificationSerializer, DevicePushTokenSerializer
 
 
 class InquiryRateThrottle(AnonRateThrottle):
@@ -40,7 +43,6 @@ class PublicInquiryView(APIView):
 
         inquiry = serializer.save(ip_address=ip, user_agent=user_agent)
 
-        # Note: Transactional email alerts will be dispatched here once client-approved SMTP settings are configured.
         return Response(
             {
                 "id": inquiry.id,
@@ -49,3 +51,65 @@ class PublicInquiryView(APIView):
             },
             status=status.HTTP_201_CREATED
         )
+
+
+class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    API endpoint for viewing and managing event-driven notifications.
+    Staff receive alerts on test completions, QA approvals, and instrument calibrations.
+    """
+    serializer_class = NotificationSerializer
+    permission_classes = [IsAuthenticated]
+    filter_backends = [filters.OrderingFilter]
+    ordering = ['-created_at']
+
+    def get_queryset(self):
+        qs = Notification.objects.filter(recipient=self.request.user)
+        unread = self.request.query_params.get('unread')
+        if unread and unread.lower() in ('true', '1'):
+            qs = qs.filter(is_read=False)
+        return qs
+
+    @action(detail=True, methods=['post'], url_path='read')
+    def mark_read(self, request, pk=None):
+        notification = self.get_object()
+        notification.is_read = True
+        notification.read_at = timezone.now()
+        notification.save(update_fields=['is_read', 'read_at'])
+        return Response({"status": "marked_read", "id": str(notification.id)})
+
+
+class DevicePushTokenViewSet(viewsets.ModelViewSet):
+    """
+    Register or deactivate mobile Expo push tokens for the authenticated user.
+    """
+    serializer_class = DevicePushTokenSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return DevicePushToken.objects.filter(user=self.request.user)
+
+    def create(self, request, *args, **kwargs):
+        token = (request.data.get('token') or '').strip()
+        platform = (request.data.get('platform') or 'android').strip()
+        if not token:
+            return Response({"detail": "Push token is required."}, status=status.HTTP_400_BAD_REQUEST)
+        obj, _ = DevicePushToken.objects.update_or_create(
+            token=token,
+            defaults={'user': request.user, 'platform': platform, 'is_active': True},
+        )
+        return Response(DevicePushTokenSerializer(obj).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=['post'], url_path='mark-all-read')
+    def mark_all_read(self, request):
+        now = timezone.now()
+        updated = Notification.objects.filter(recipient=request.user, is_read=False).update(
+            is_read=True,
+            read_at=now,
+        )
+        return Response({"status": "marked_all_read", "count": updated})
+
+    @action(detail=False, methods=['get'], url_path='unread-count')
+    def unread_count(self, request):
+        count = Notification.objects.filter(recipient=request.user, is_read=False).count()
+        return Response({"unread_count": count})

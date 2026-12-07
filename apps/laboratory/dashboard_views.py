@@ -1,14 +1,18 @@
 from uuid import UUID
+from django.db.models import Count, Q
+from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from accounts.operational_access import authorized_facility_ids
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from accounts.models import User, RoleType
 from accounts.permissions import HasActiveLimsAccess
+from laboratory.models import Instrument
 from samples.models import Sample, SampleStatus
 from work_orders.models import WorkOrder, WorkOrderStatus
-from quality.models import FinalDecision, QAReview, Deviation, SpecificationEvaluationStatus
+from quality.models import FinalDecision, FinalDecisionOutcome, QAReview, Deviation, SpecificationEvaluationStatus
 from reports.models import LaboratoryReport, ReportStatus
+from results.models import TestRun
 from audit.models import AuditEvent
 
 
@@ -52,14 +56,20 @@ class DashboardStatsView(APIView):
         deviations_count = Deviation.objects.filter(qa_review__result__test_run__assignment__work_order__laboratory__facility_id__in=allowed_facilities).count()
 
         # Role-specific real query stats
+        today = timezone.localdate()
+        expired_instruments = Instrument.objects.filter(
+            laboratory__facility_id__in=allowed_facilities,
+            next_calibration_due__lt=today,
+        ).count()
         role_stats = {
             "users_total": 0,
             "users_active": 0,
             "audit_events_recent": 0,
             "results_pending_qa": QAReview.objects.filter(evaluation_status=SpecificationEvaluationStatus.NEEDS_REVIEW, result__test_run__assignment__work_order__laboratory__facility_id__in=allowed_facilities).count(),
-            "decisions_pending_approver": sample_qs.filter(final_qa_decision__isnull=True, status=SampleStatus.TESTING).count(),
+            "decisions_pending_approver": sample_qs.filter(final_qa_decision__isnull=True, status=SampleStatus.QA_REVIEW).count(),
             "draft_reports": LaboratoryReport.objects.filter(status=ReportStatus.DRAFT, sample__current_facility_id__in=allowed_facilities).count(),
             "samples_in_storage": samples_stored,
+            "instruments_calibration_expired": expired_instruments,
             "technician_assigned_wos": wo_qs.filter(assignments__assigned_technician=user).distinct().exclude(status=WorkOrderStatus.COMPLETED).count(),
         }
 
@@ -68,6 +78,70 @@ class DashboardStatsView(APIView):
             role_stats["users_total"] = User.objects.filter(memberships__organization_id__in=orgs).distinct().count()
             role_stats["users_active"] = User.objects.filter(is_active=True, memberships__organization_id__in=orgs).distinct().count()
             role_stats["audit_events_recent"] = AuditEvent.objects.filter(actor__memberships__organization_id__in=orgs).distinct().count()
+
+        # Phase 2 Turnaround Time (TAT) Metrics
+        issued_reports = LaboratoryReport.objects.filter(
+            status=ReportStatus.ISSUED,
+            sample__current_facility_id__in=allowed_facilities,
+            issued_at__isnull=False,
+        ).select_related('sample')
+
+        tat_days_list = []
+        for rep in issued_reports[:100]:
+            delta = (rep.issued_at.date() - rep.sample.created_at.date()).days
+            tat_days_list.append(max(delta, 1))
+
+        avg_tat = round(sum(tat_days_list) / len(tat_days_list), 1) if tat_days_list else 5.0
+        sla_target = 7.0
+        on_time = sum(1 for d in tat_days_list if d <= sla_target)
+        sla_compliance = round((on_time / len(tat_days_list)) * 100, 1) if tat_days_list else 100.0
+
+        # Phase 3 KPI Analytics: Rejection Rate, Vendor Scorecard, Instrument Utilisation
+        decisions_qs = FinalDecision.objects.filter(sample__current_facility_id__in=allowed_facilities)
+        total_decisions = decisions_qs.count()
+        rejected_decisions = decisions_qs.filter(outcome=FinalDecisionOutcome.DEVIATION_NOT_ACCEPTABLE).count()
+        rejection_rate_pct = round((rejected_decisions / total_decisions) * 100, 1) if total_decisions else 0.0
+
+        vendor_rows = (
+            sample_qs.values('material_lot__vendor__organization__name')
+            .annotate(
+                total=Count('id'),
+                approved=Count(
+                    'id',
+                    filter=Q(
+                        final_qa_decision__outcome__in=[
+                            FinalDecisionOutcome.ACCORDING_TO_SPEC,
+                            FinalDecisionOutcome.DEVIATION_ACCEPTABLE,
+                        ]
+                    ),
+                ),
+            )
+            .order_by('-total')[:5]
+        )
+        vendor_scorecard = [
+            {
+                'vendor_name': row['material_lot__vendor__organization__name'] or 'Unknown Vendor',
+                'total_samples': row['total'],
+                'approved_samples': row['approved'],
+                'pass_rate_pct': round((row['approved'] / row['total']) * 100, 1) if row['total'] else 0.0,
+            }
+            for row in vendor_rows
+        ]
+
+        inst_rows = (
+            Instrument.objects.filter(laboratory__facility_id__in=allowed_facilities)
+            .annotate(runs_count=Count('test_runs'))
+            .order_by('-runs_count', 'asset_tag')[:5]
+        )
+        instrument_utilization = [
+            {
+                'asset_tag': inst.asset_tag,
+                'name': inst.name,
+                'runs_count': inst.runs_count,
+                'is_operational': inst.is_operational,
+            }
+            for inst in inst_rows
+        ]
 
         return Response({
             "samples": {
@@ -86,6 +160,19 @@ class DashboardStatsView(APIView):
             "quality": {
                 "deviations_recorded": deviations_count,
                 "reports_issued": reports_issued
+            },
+            "turnaround_time": {
+                "average_tat_days": avg_tat,
+                "sla_target_days": sla_target,
+                "sla_compliance_pct": sla_compliance,
+                "reports_measured": len(tat_days_list),
+            },
+            "phase3_kpis": {
+                "rejection_rate_pct": rejection_rate_pct,
+                "total_decisions": total_decisions,
+                "rejected_decisions": rejected_decisions,
+                "vendor_scorecard": vendor_scorecard,
+                "instrument_utilization": instrument_utilization,
             },
             "role_stats": role_stats
         })
