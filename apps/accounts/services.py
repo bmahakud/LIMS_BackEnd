@@ -209,6 +209,16 @@ class UserProvisioningService:
         with transaction.atomic():
             changes: Dict[str, Any] = {}
 
+            if 'email' in data:
+                new_email = cls.normalize_email(data['email'])
+                if not new_email:
+                    raise DRFValidationError({"email": "Email cannot be blank."})
+                if new_email != user.email:
+                    if User.objects.filter(email=new_email).exclude(id=user.id).exists():
+                        raise DRFValidationError({"email": f"A user with email '{new_email}' already exists."})
+                    changes['email'] = {'old': user.email, 'new': new_email}
+                    user.email = new_email
+
             if 'first_name' in data:
                 fn = data['first_name'].strip()
                 if not fn:

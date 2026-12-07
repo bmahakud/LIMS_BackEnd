@@ -5,6 +5,667 @@ info:
   description: REST API backend for Danieli Corus Procedure R-01 Refractory Acceptance
     & Testing Laboratory.
 paths:
+  /api/v1/admin/csrf/:
+    get:
+      operationId: admin_csrf_retrieve
+      description: Sets the csrftoken cookie on the client and returns the token in
+        the JSON body.
+      summary: Retrieve CSRF Token
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CSRFResponse'
+          description: ''
+  /api/v1/admin/facilities/:
+    get:
+      operationId: admin_facilities_retrieve
+      description: Returns organizations and facilities available for personnel assignment.
+      summary: Directory of Testing Facilities & Organizations
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FacilitiesDirectory'
+          description: ''
+  /api/v1/admin/facilities-admin/:
+    get:
+      operationId: admin_facilities_admin_list
+      description: Returns all registered testing facilities with organization metadata.
+      summary: Administrative Facility Directory
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FacilityDetail'
+          description: ''
+  /api/v1/admin/login/:
+    post:
+      operationId: admin_login_create
+      description: Authenticates credentials and establishes a secure HttpOnly session.
+      summary: User Session Login
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginError'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthFailed'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InactiveUser'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimited'
+          description: ''
+  /api/v1/admin/logout/:
+    post:
+      operationId: admin_logout_create
+      description: Clears the server-side session and cookies.
+      summary: User Logout
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutResponse'
+          description: ''
+  /api/v1/admin/me/:
+    get:
+      operationId: admin_me_retrieve
+      description: Returns user details and scoped laboratory roles.
+      summary: Current Authenticated User Profile
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+          description: ''
+  /api/v1/admin/me/scope/:
+    get:
+      operationId: admin_me_scope_retrieve
+      description: Returns caller's active roles, testing facilities, and verified
+        authority flags.
+      summary: Current User Permitted Scope & Capabilities
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermittedScopeResponse'
+          description: ''
+  /api/v1/admin/memberships/{membership_id}/:
+    patch:
+      operationId: admin_memberships_partial_update
+      description: Updates primary status, active status, or changes assigned role/area.
+      summary: Update Membership Attributes
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMembershipUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMembershipUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMembershipUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    delete:
+      operationId: admin_memberships_destroy
+      description: Permanently deletes the specified membership record.
+      summary: Delete Membership Directly
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteMemOk'
+          description: ''
+  /api/v1/admin/organizations/:
+    get:
+      operationId: admin_organizations_list
+      description: Returns list of all active enterprise organizations with facility
+        counts.
+      summary: Administrative Organization Directory
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrganizationDetail'
+          description: ''
+  /api/v1/admin/roles/:
+    get:
+      operationId: admin_roles_list
+      description: Returns list of all active roles with ISO/IEC 17025 authority flags.
+      summary: Directory of Available Security Roles
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Role'
+          description: ''
+  /api/v1/admin/users/:
+    get:
+      operationId: admin_users_list
+      description: Returns list of users filtered by role, search keyword, or active
+        status.
+      summary: List Laboratory Personnel
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserManageList'
+          description: ''
+    post:
+      operationId: admin_users_create
+      description: Provisions a user and establishes their initial RBAC membership.
+      summary: Register New Laboratory Personnel
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+  /api/v1/admin/users/{user_id}/:
+    get:
+      operationId: admin_users_retrieve
+      description: Returns full profile and active/inactive memberships for a user.
+      summary: Retrieve User Details
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+    patch:
+      operationId: admin_users_partial_update
+      description: Updates personnel contact information, job title, and active status.
+      summary: Update User Profile & Status
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+  /api/v1/admin/users/{user_id}/activate/:
+    post:
+      operationId: admin_users_activate_create
+      description: Re-activates a previously deactivated personnel record.
+      summary: Activate User Account
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+  /api/v1/admin/users/{user_id}/deactivate/:
+    post:
+      operationId: admin_users_deactivate_create
+      description: Deactivates a personnel account, terminating access to laboratory
+        operations.
+      summary: Deactivate User Account
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+  /api/v1/admin/users/{user_id}/history/:
+    get:
+      operationId: admin_users_history_retrieve
+      description: Retrieves ISO/IEC 17025 compliant audit events recorded against
+        this user.
+      summary: User Access & Modification History
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessHistoryList'
+          description: ''
+  /api/v1/admin/users/{user_id}/invite/:
+    post:
+      operationId: admin_users_invite_create
+      description: Dispatches a secure invitation or flags interactive setup if email
+        delivery is inactive.
+      summary: Initiate Invitation / Password Reset
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationResponse'
+          description: ''
+  /api/v1/admin/users/{user_id}/memberships/:
+    get:
+      operationId: admin_users_memberships_list
+      description: Returns all active and inactive role memberships for the specified
+        user.
+      summary: List User Memberships
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    post:
+      operationId: admin_users_memberships_create
+      description: Attaches a new RBAC role and facility scope to the specified user.
+      summary: Assign Role & Facility Membership
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    delete:
+      operationId: admin_users_memberships_destroy
+      description: Deactivates or deletes a specific role membership.
+      summary: Toggle or Revoke Membership
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokeOk'
+          description: ''
+  /api/v1/admin/users/{user_id}/memberships/{membership_id}/:
+    get:
+      operationId: admin_users_memberships_list_2
+      description: Returns all active and inactive role memberships for the specified
+        user.
+      summary: List User Memberships
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    post:
+      operationId: admin_users_memberships_create_2
+      description: Attaches a new RBAC role and facility scope to the specified user.
+      summary: Assign Role & Facility Membership
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    delete:
+      operationId: admin_users_memberships_destroy_2
+      description: Deactivates or deletes a specific role membership.
+      summary: Toggle or Revoke Membership
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokeOk'
+          description: ''
+  /api/v1/admin/users/{user_id}/reset-password/:
+    post:
+      operationId: admin_users_reset_password_create
+      description: Resets the password of the specified user with min 8 characters.
+      summary: Admin Password Reset
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminPasswordResetRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AdminPasswordResetRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdminPasswordResetRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetOk'
+          description: ''
   /api/v1/auth/csrf/:
     get:
       operationId: auth_csrf_retrieve
@@ -22,6 +683,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CSRFResponse'
+          description: ''
+  /api/v1/auth/facilities/:
+    get:
+      operationId: auth_facilities_retrieve
+      description: Returns organizations and facilities available for personnel assignment.
+      summary: Directory of Testing Facilities & Organizations
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FacilitiesDirectory'
+          description: ''
+  /api/v1/auth/facilities-admin/:
+    get:
+      operationId: auth_facilities_admin_list
+      description: Returns all registered testing facilities with organization metadata.
+      summary: Administrative Facility Directory
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FacilityDetail'
           description: ''
   /api/v1/auth/login/:
     post:
@@ -107,6 +802,585 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserProfile'
+          description: ''
+  /api/v1/auth/me/scope/:
+    get:
+      operationId: auth_me_scope_retrieve
+      description: Returns caller's active roles, testing facilities, and verified
+        authority flags.
+      summary: Current User Permitted Scope & Capabilities
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermittedScopeResponse'
+          description: ''
+  /api/v1/auth/memberships/{membership_id}/:
+    patch:
+      operationId: auth_memberships_partial_update
+      description: Updates primary status, active status, or changes assigned role/area.
+      summary: Update Membership Attributes
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMembershipUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMembershipUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMembershipUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    delete:
+      operationId: auth_memberships_destroy
+      description: Permanently deletes the specified membership record.
+      summary: Delete Membership Directly
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteMemOk'
+          description: ''
+  /api/v1/auth/organizations/:
+    get:
+      operationId: auth_organizations_list
+      description: Returns list of all active enterprise organizations with facility
+        counts.
+      summary: Administrative Organization Directory
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrganizationDetail'
+          description: ''
+  /api/v1/auth/roles/:
+    get:
+      operationId: auth_roles_list
+      description: Returns list of all active roles with ISO/IEC 17025 authority flags.
+      summary: Directory of Available Security Roles
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Role'
+          description: ''
+  /api/v1/auth/users/:
+    get:
+      operationId: auth_users_list
+      description: Returns list of users filtered by role, search keyword, or active
+        status.
+      summary: List Laboratory Personnel
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserManageList'
+          description: ''
+    post:
+      operationId: auth_users_create
+      description: Provisions a user and establishes their initial RBAC membership.
+      summary: Register New Laboratory Personnel
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+  /api/v1/auth/users/{user_id}/:
+    get:
+      operationId: auth_users_retrieve
+      description: Returns full profile and active/inactive memberships for a user.
+      summary: Retrieve User Details
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+    patch:
+      operationId: auth_users_partial_update
+      description: Updates personnel contact information, job title, and active status.
+      summary: Update User Profile & Status
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+  /api/v1/auth/users/{user_id}/activate/:
+    post:
+      operationId: auth_users_activate_create
+      description: Re-activates a previously deactivated personnel record.
+      summary: Activate User Account
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+  /api/v1/auth/users/{user_id}/deactivate/:
+    post:
+      operationId: auth_users_deactivate_create
+      description: Deactivates a personnel account, terminating access to laboratory
+        operations.
+      summary: Deactivate User Account
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+  /api/v1/auth/users/{user_id}/history/:
+    get:
+      operationId: auth_users_history_retrieve
+      description: Retrieves ISO/IEC 17025 compliant audit events recorded against
+        this user.
+      summary: User Access & Modification History
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessHistoryList'
+          description: ''
+  /api/v1/auth/users/{user_id}/invite/:
+    post:
+      operationId: auth_users_invite_create
+      description: Dispatches a secure invitation or flags interactive setup if email
+        delivery is inactive.
+      summary: Initiate Invitation / Password Reset
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationResponse'
+          description: ''
+  /api/v1/auth/users/{user_id}/memberships/:
+    get:
+      operationId: auth_users_memberships_list
+      description: Returns all active and inactive role memberships for the specified
+        user.
+      summary: List User Memberships
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    post:
+      operationId: auth_users_memberships_create
+      description: Attaches a new RBAC role and facility scope to the specified user.
+      summary: Assign Role & Facility Membership
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    delete:
+      operationId: auth_users_memberships_destroy
+      description: Deactivates or deletes a specific role membership.
+      summary: Toggle or Revoke Membership
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokeOk'
+          description: ''
+  /api/v1/auth/users/{user_id}/memberships/{membership_id}/:
+    get:
+      operationId: auth_users_memberships_list_2
+      description: Returns all active and inactive role memberships for the specified
+        user.
+      summary: List User Memberships
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    post:
+      operationId: auth_users_memberships_create_2
+      description: Attaches a new RBAC role and facility scope to the specified user.
+      summary: Assign Role & Facility Membership
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    delete:
+      operationId: auth_users_memberships_destroy_2
+      description: Deactivates or deletes a specific role membership.
+      summary: Toggle or Revoke Membership
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokeOk'
+          description: ''
+  /api/v1/auth/users/{user_id}/reset-password/:
+    post:
+      operationId: auth_users_reset_password_create
+      description: Resets the password of the specified user with min 8 characters.
+      summary: Admin Password Reset
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminPasswordResetRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AdminPasswordResetRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdminPasswordResetRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetOk'
+          description: ''
+  /api/v1/catalogue/limits/:
+    get:
+      operationId: catalogue_limits_list
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - catalogue
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSpecificationLimitList'
+          description: ''
+  /api/v1/catalogue/limits/{id}/:
+    get:
+      operationId: catalogue_limits_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this specification limit.
+        required: true
+      tags:
+      - catalogue
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpecificationLimit'
           description: ''
   /api/v1/catalogue/methods/:
     get:
@@ -230,6 +1504,12 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
       tags:
       - catalogue
       security:
@@ -378,7 +1658,8 @@ paths:
     get:
       operationId: laboratory_dashboard_stats_retrieve
       description: |-
-        Returns authentic database-calculated statistics for active LIMS operations.
+        Returns authentic database-calculated statistics for active LIMS operations
+        tailored to the caller's authorized role and facility context.
         Zero fabricated metrics.
       tags:
       - laboratory
@@ -390,6 +1671,7 @@ paths:
   /api/v1/laboratory/instruments/:
     get:
       operationId: laboratory_instruments_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - name: limit
         required: false
@@ -428,6 +1710,7 @@ paths:
           description: ''
     post:
       operationId: laboratory_instruments_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       tags:
       - laboratory
       requestBody:
@@ -454,6 +1737,7 @@ paths:
   /api/v1/laboratory/instruments/{id}/:
     get:
       operationId: laboratory_instruments_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -475,6 +1759,7 @@ paths:
           description: ''
     put:
       operationId: laboratory_instruments_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -508,6 +1793,7 @@ paths:
           description: ''
     patch:
       operationId: laboratory_instruments_partial_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -540,6 +1826,7 @@ paths:
           description: ''
     delete:
       operationId: laboratory_instruments_destroy
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -558,6 +1845,7 @@ paths:
   /api/v1/laboratory/labs/:
     get:
       operationId: laboratory_labs_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - name: limit
         required: false
@@ -571,6 +1859,18 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
       tags:
       - laboratory
       security:
@@ -582,9 +1882,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedLaboratoryList'
           description: ''
+    post:
+      operationId: laboratory_labs_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
+      tags:
+      - laboratory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LaboratoryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LaboratoryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LaboratoryRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Laboratory'
+          description: ''
   /api/v1/laboratory/labs/{id}/:
     get:
       operationId: laboratory_labs_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -604,6 +1931,91 @@ paths:
               schema:
                 $ref: '#/components/schemas/Laboratory'
           description: ''
+    put:
+      operationId: laboratory_labs_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this laboratory.
+        required: true
+      tags:
+      - laboratory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LaboratoryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LaboratoryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LaboratoryRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Laboratory'
+          description: ''
+    patch:
+      operationId: laboratory_labs_partial_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this laboratory.
+        required: true
+      tags:
+      - laboratory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedLaboratoryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedLaboratoryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedLaboratoryRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Laboratory'
+          description: ''
+    delete:
+      operationId: laboratory_labs_destroy
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this laboratory.
+        required: true
+      tags:
+      - laboratory
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/projects/clients/:
     get:
       operationId: projects_clients_list
@@ -643,6 +2055,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedClientList'
           description: ''
+    post:
+      operationId: projects_clients_create
+      tags:
+      - projects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClientRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClientRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+          description: ''
   /api/v1/projects/clients/{id}/:
     get:
       operationId: projects_clients_retrieve
@@ -665,6 +2101,87 @@ paths:
               schema:
                 $ref: '#/components/schemas/Client'
           description: ''
+    put:
+      operationId: projects_clients_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this client.
+        required: true
+      tags:
+      - projects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClientRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClientRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+          description: ''
+    patch:
+      operationId: projects_clients_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this client.
+        required: true
+      tags:
+      - projects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedClientRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedClientRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedClientRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+          description: ''
+    delete:
+      operationId: projects_clients_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this client.
+        required: true
+      tags:
+      - projects
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/projects/lots/:
     get:
       operationId: projects_lots_list
@@ -866,6 +2383,31 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedMaterialList'
           description: ''
+    post:
+      operationId: projects_materials_create
+      tags:
+      - projects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaterialRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MaterialRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MaterialRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Material'
+          description: ''
   /api/v1/projects/materials/{id}/:
     get:
       operationId: projects_materials_retrieve
@@ -888,6 +2430,88 @@ paths:
               schema:
                 $ref: '#/components/schemas/Material'
           description: ''
+    put:
+      operationId: projects_materials_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this material.
+        required: true
+      tags:
+      - projects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaterialRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MaterialRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MaterialRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Material'
+          description: ''
+    patch:
+      operationId: projects_materials_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this material.
+        required: true
+      tags:
+      - projects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMaterialRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMaterialRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMaterialRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Material'
+          description: ''
+    delete:
+      operationId: projects_materials_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this material.
+        required: true
+      tags:
+      - projects
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/projects/projects/:
     get:
       operationId: projects_projects_list
@@ -1095,6 +2719,31 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedVendorList'
           description: ''
+    post:
+      operationId: projects_vendors_create
+      tags:
+      - projects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VendorRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VendorRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VendorRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vendor'
+          description: ''
   /api/v1/projects/vendors/{id}/:
     get:
       operationId: projects_vendors_retrieve
@@ -1117,9 +2766,92 @@ paths:
               schema:
                 $ref: '#/components/schemas/Vendor'
           description: ''
+    put:
+      operationId: projects_vendors_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this vendor.
+        required: true
+      tags:
+      - projects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VendorRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VendorRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VendorRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vendor'
+          description: ''
+    patch:
+      operationId: projects_vendors_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this vendor.
+        required: true
+      tags:
+      - projects
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedVendorRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedVendorRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedVendorRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vendor'
+          description: ''
+    delete:
+      operationId: projects_vendors_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this vendor.
+        required: true
+      tags:
+      - projects
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/quality/decisions/:
     get:
       operationId: quality_decisions_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - name: limit
         required: false
@@ -1146,6 +2878,7 @@ paths:
           description: ''
     post:
       operationId: quality_decisions_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       tags:
       - quality
       requestBody:
@@ -1172,6 +2905,7 @@ paths:
   /api/v1/quality/decisions/{id}/:
     get:
       operationId: quality_decisions_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1193,6 +2927,7 @@ paths:
           description: ''
     put:
       operationId: quality_decisions_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1226,6 +2961,7 @@ paths:
           description: ''
     patch:
       operationId: quality_decisions_partial_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1258,6 +2994,7 @@ paths:
           description: ''
     delete:
       operationId: quality_decisions_destroy
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1276,6 +3013,7 @@ paths:
   /api/v1/quality/deviations/:
     get:
       operationId: quality_deviations_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - name: limit
         required: false
@@ -1302,6 +3040,7 @@ paths:
           description: ''
     post:
       operationId: quality_deviations_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       tags:
       - quality
       requestBody:
@@ -1328,6 +3067,7 @@ paths:
   /api/v1/quality/deviations/{id}/:
     get:
       operationId: quality_deviations_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1349,6 +3089,7 @@ paths:
           description: ''
     put:
       operationId: quality_deviations_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1382,6 +3123,7 @@ paths:
           description: ''
     patch:
       operationId: quality_deviations_partial_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1414,6 +3156,7 @@ paths:
           description: ''
     delete:
       operationId: quality_deviations_destroy
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1432,6 +3175,7 @@ paths:
   /api/v1/quality/reviews/:
     get:
       operationId: quality_reviews_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - name: limit
         required: false
@@ -1458,6 +3202,7 @@ paths:
           description: ''
     post:
       operationId: quality_reviews_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       tags:
       - quality
       requestBody:
@@ -1484,6 +3229,7 @@ paths:
   /api/v1/quality/reviews/{id}/:
     get:
       operationId: quality_reviews_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1505,6 +3251,7 @@ paths:
           description: ''
     put:
       operationId: quality_reviews_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1538,6 +3285,7 @@ paths:
           description: ''
     patch:
       operationId: quality_reviews_partial_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1570,6 +3318,7 @@ paths:
           description: ''
     delete:
       operationId: quality_reviews_destroy
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1588,6 +3337,34 @@ paths:
   /api/v1/quality/reviews/evaluate-result/:
     post:
       operationId: quality_reviews_evaluate_result_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
+      tags:
+      - quality
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QAReviewRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/QAReviewRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/QAReviewRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAReview'
+          description: ''
+  /api/v1/quality/reviews/evaluate-sample/:
+    post:
+      operationId: quality_reviews_evaluate_sample_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       tags:
       - quality
       requestBody:
@@ -1660,9 +3437,58 @@ paths:
               schema:
                 $ref: '#/components/schemas/ConsolidatedReport'
           description: ''
+  /api/v1/reports/crc/{id}/pdf/:
+    get:
+      operationId: reports_crc_pdf_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this consolidated report.
+        required: true
+      tags:
+      - reports
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsolidatedReport'
+          description: ''
+  /api/v1/reports/crc/issue/:
+    post:
+      operationId: reports_crc_issue_create
+      tags:
+      - reports
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsolidatedReportRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ConsolidatedReportRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ConsolidatedReportRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsolidatedReport'
+          description: ''
   /api/v1/reports/reports/:
     get:
       operationId: reports_reports_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - name: limit
         required: false
@@ -1690,6 +3516,7 @@ paths:
   /api/v1/reports/reports/{id}/:
     get:
       operationId: reports_reports_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1712,6 +3539,7 @@ paths:
   /api/v1/reports/reports/{id}/pdf/:
     get:
       operationId: reports_reports_pdf_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1734,6 +3562,7 @@ paths:
   /api/v1/reports/reports/issue/:
     post:
       operationId: reports_reports_issue_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       tags:
       - reports
       requestBody:
@@ -1760,6 +3589,7 @@ paths:
   /api/v1/results/entries/:
     get:
       operationId: results_entries_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - name: limit
         required: false
@@ -1798,6 +3628,7 @@ paths:
           description: ''
     post:
       operationId: results_entries_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       tags:
       - results
       requestBody:
@@ -1824,6 +3655,7 @@ paths:
   /api/v1/results/entries/{id}/:
     get:
       operationId: results_entries_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1845,6 +3677,7 @@ paths:
           description: ''
     put:
       operationId: results_entries_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1878,6 +3711,7 @@ paths:
           description: ''
     patch:
       operationId: results_entries_partial_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1910,6 +3744,7 @@ paths:
           description: ''
     delete:
       operationId: results_entries_destroy
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1928,6 +3763,7 @@ paths:
   /api/v1/results/entries/{id}/verify/:
     post:
       operationId: results_entries_verify_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -1959,9 +3795,172 @@ paths:
               schema:
                 $ref: '#/components/schemas/Result'
           description: ''
+  /api/v1/results/measurements/:
+    get:
+      operationId: results_measurements_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      tags:
+      - results
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMeasurementList'
+          description: ''
+    post:
+      operationId: results_measurements_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
+      tags:
+      - results
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeasurementRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MeasurementRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MeasurementRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Measurement'
+          description: ''
+  /api/v1/results/measurements/{id}/:
+    get:
+      operationId: results_measurements_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this measurement.
+        required: true
+      tags:
+      - results
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Measurement'
+          description: ''
+    put:
+      operationId: results_measurements_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this measurement.
+        required: true
+      tags:
+      - results
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeasurementRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MeasurementRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MeasurementRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Measurement'
+          description: ''
+    patch:
+      operationId: results_measurements_partial_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this measurement.
+        required: true
+      tags:
+      - results
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMeasurementRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMeasurementRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMeasurementRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Measurement'
+          description: ''
+    delete:
+      operationId: results_measurements_destroy
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this measurement.
+        required: true
+      tags:
+      - results
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/results/retests/:
     get:
       operationId: results_retests_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - name: limit
         required: false
@@ -1988,6 +3987,7 @@ paths:
           description: ''
     post:
       operationId: results_retests_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       tags:
       - results
       requestBody:
@@ -2014,6 +4014,7 @@ paths:
   /api/v1/results/retests/{id}/:
     get:
       operationId: results_retests_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2035,6 +4036,7 @@ paths:
           description: ''
     put:
       operationId: results_retests_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2068,6 +4070,7 @@ paths:
           description: ''
     patch:
       operationId: results_retests_partial_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2100,6 +4103,7 @@ paths:
           description: ''
     delete:
       operationId: results_retests_destroy
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2118,6 +4122,7 @@ paths:
   /api/v1/results/runs/:
     get:
       operationId: results_runs_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - name: limit
         required: false
@@ -2144,6 +4149,7 @@ paths:
           description: ''
     post:
       operationId: results_runs_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       tags:
       - results
       requestBody:
@@ -2170,6 +4176,7 @@ paths:
   /api/v1/results/runs/{id}/:
     get:
       operationId: results_runs_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2191,6 +4198,7 @@ paths:
           description: ''
     put:
       operationId: results_runs_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2224,6 +4232,7 @@ paths:
           description: ''
     patch:
       operationId: results_runs_partial_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2256,6 +4265,7 @@ paths:
           description: ''
     delete:
       operationId: results_runs_destroy
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2271,9 +4281,47 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/results/runs/{id}/calculate/:
+    post:
+      operationId: results_runs_calculate_create
+      description: |-
+        Accepts raw bench inputs (m1/m2/m3 for AP_BD, Fmax/Area for CCS, L0/L1 for PLC, etc.),
+        saves immutable Measurement records, runs deterministic ISO formulas, and creates Result records.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this test run.
+        required: true
+      tags:
+      - results
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestRunRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TestRunRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TestRunRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+          description: ''
   /api/v1/samples/samples/:
     get:
       operationId: samples_samples_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - name: limit
         required: false
@@ -2312,6 +4360,7 @@ paths:
           description: ''
     post:
       operationId: samples_samples_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       tags:
       - samples
       requestBody:
@@ -2338,6 +4387,7 @@ paths:
   /api/v1/samples/samples/{id}/:
     get:
       operationId: samples_samples_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2359,6 +4409,7 @@ paths:
           description: ''
     put:
       operationId: samples_samples_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2392,6 +4443,7 @@ paths:
           description: ''
     patch:
       operationId: samples_samples_partial_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2424,6 +4476,7 @@ paths:
           description: ''
     delete:
       operationId: samples_samples_destroy
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2439,9 +4492,10 @@ paths:
       responses:
         '204':
           description: No response body
-  /api/v1/samples/samples/{id}/prepare-specimens/:
+  /api/v1/samples/samples/{id}/advance-status/:
     post:
-      operationId: samples_samples_prepare_specimens_create
+      operationId: samples_samples_advance_status_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2464,6 +4518,196 @@ paths:
             schema:
               $ref: '#/components/schemas/SampleRequest'
         required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sample'
+          description: ''
+  /api/v1/samples/samples/{id}/checklist/:
+    get:
+      operationId: samples_samples_checklist_retrieve
+      description: Read or save the digital R-01 Page 5 13-test checklist for this
+        sample.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this sample.
+        required: true
+      tags:
+      - samples
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sample'
+          description: ''
+    post:
+      operationId: samples_samples_checklist_create
+      description: Read or save the digital R-01 Page 5 13-test checklist for this
+        sample.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this sample.
+        required: true
+      tags:
+      - samples
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sample'
+          description: ''
+    put:
+      operationId: samples_samples_checklist_update
+      description: Read or save the digital R-01 Page 5 13-test checklist for this
+        sample.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this sample.
+        required: true
+      tags:
+      - samples
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sample'
+          description: ''
+  /api/v1/samples/samples/{id}/photos/:
+    post:
+      operationId: samples_samples_photos_create
+      description: Attaches an intake or damage photograph (uploaded file or URL)
+        to the sample.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this sample.
+        required: true
+      tags:
+      - samples
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sample'
+          description: ''
+  /api/v1/samples/samples/{id}/prepare-specimens/:
+    post:
+      operationId: samples_samples_prepare_specimens_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this sample.
+        required: true
+      tags:
+      - samples
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sample'
+          description: ''
+  /api/v1/samples/samples/{id}/qr-label/:
+    get:
+      operationId: samples_samples_qr_label_retrieve
+      description: |-
+        Generates a printable QR code label for the sample.
+        Pass ?output=png to receive raw image/png, otherwise returns JSON with base64 PNG & label fields.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this sample.
+        required: true
+      tags:
+      - samples
       security:
       - cookieAuth: []
       responses:
@@ -2476,6 +4720,7 @@ paths:
   /api/v1/samples/samples/{id}/receipt/:
     post:
       operationId: samples_samples_receipt_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2507,9 +4752,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/Sample'
           description: ''
+  /api/v1/samples/samples/{id}/retest/:
+    post:
+      operationId: samples_samples_retest_create
+      description: Creates a linked retest record (e.g. 87563-RT1) preserving original
+        sample history.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this sample.
+        required: true
+      tags:
+      - samples
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SampleRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sample'
+          description: ''
+  /api/v1/samples/samples/lookup/:
+    get:
+      operationId: samples_samples_lookup_retrieve
+      description: Instant sample lookup by QR token, Sample Code, or CRC Code (for
+        web & mobile scan).
+      tags:
+      - samples
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sample'
+          description: ''
   /api/v1/samples/specimens/:
     get:
       operationId: samples_specimens_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - name: limit
         required: false
@@ -2543,6 +4841,7 @@ paths:
   /api/v1/samples/specimens/{id}/:
     get:
       operationId: samples_specimens_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2562,9 +4861,671 @@ paths:
               schema:
                 $ref: '#/components/schemas/Specimen'
           description: ''
+  /api/v1/users/csrf/:
+    get:
+      operationId: users_csrf_retrieve
+      description: Sets the csrftoken cookie on the client and returns the token in
+        the JSON body.
+      summary: Retrieve CSRF Token
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CSRFResponse'
+          description: ''
+  /api/v1/users/facilities/:
+    get:
+      operationId: users_facilities_retrieve
+      description: Returns organizations and facilities available for personnel assignment.
+      summary: Directory of Testing Facilities & Organizations
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FacilitiesDirectory'
+          description: ''
+  /api/v1/users/facilities-admin/:
+    get:
+      operationId: users_facilities_admin_list
+      description: Returns all registered testing facilities with organization metadata.
+      summary: Administrative Facility Directory
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FacilityDetail'
+          description: ''
+  /api/v1/users/login/:
+    post:
+      operationId: users_login_create
+      description: Authenticates credentials and establishes a secure HttpOnly session.
+      summary: User Session Login
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequestRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginError'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthFailed'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InactiveUser'
+          description: ''
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RateLimited'
+          description: ''
+  /api/v1/users/logout/:
+    post:
+      operationId: users_logout_create
+      description: Clears the server-side session and cookies.
+      summary: User Logout
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutResponse'
+          description: ''
+  /api/v1/users/me/:
+    get:
+      operationId: users_me_retrieve
+      description: Returns user details and scoped laboratory roles.
+      summary: Current Authenticated User Profile
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+          description: ''
+  /api/v1/users/me/scope/:
+    get:
+      operationId: users_me_scope_retrieve
+      description: Returns caller's active roles, testing facilities, and verified
+        authority flags.
+      summary: Current User Permitted Scope & Capabilities
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PermittedScopeResponse'
+          description: ''
+  /api/v1/users/memberships/{membership_id}/:
+    patch:
+      operationId: users_memberships_partial_update
+      description: Updates primary status, active status, or changes assigned role/area.
+      summary: Update Membership Attributes
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMembershipUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMembershipUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMembershipUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    delete:
+      operationId: users_memberships_destroy
+      description: Permanently deletes the specified membership record.
+      summary: Delete Membership Directly
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteMemOk'
+          description: ''
+  /api/v1/users/organizations/:
+    get:
+      operationId: users_organizations_list
+      description: Returns list of all active enterprise organizations with facility
+        counts.
+      summary: Administrative Organization Directory
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrganizationDetail'
+          description: ''
+  /api/v1/users/roles/:
+    get:
+      operationId: users_roles_list
+      description: Returns list of all active roles with ISO/IEC 17025 authority flags.
+      summary: Directory of Available Security Roles
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Role'
+          description: ''
+  /api/v1/users/users/:
+    get:
+      operationId: users_users_list
+      description: Returns list of users filtered by role, search keyword, or active
+        status.
+      summary: List Laboratory Personnel
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserManageList'
+          description: ''
+    post:
+      operationId: users_users_create
+      description: Provisions a user and establishes their initial RBAC membership.
+      summary: Register New Laboratory Personnel
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+  /api/v1/users/users/{user_id}/:
+    get:
+      operationId: users_users_retrieve
+      description: Returns full profile and active/inactive memberships for a user.
+      summary: Retrieve User Details
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+    patch:
+      operationId: users_users_partial_update
+      description: Updates personnel contact information, job title, and active status.
+      summary: Update User Profile & Status
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUserUpdateRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+  /api/v1/users/users/{user_id}/activate/:
+    post:
+      operationId: users_users_activate_create
+      description: Re-activates a previously deactivated personnel record.
+      summary: Activate User Account
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+  /api/v1/users/users/{user_id}/deactivate/:
+    post:
+      operationId: users_users_deactivate_create
+      description: Deactivates a personnel account, terminating access to laboratory
+        operations.
+      summary: Deactivate User Account
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserManageList'
+          description: ''
+  /api/v1/users/users/{user_id}/history/:
+    get:
+      operationId: users_users_history_retrieve
+      description: Retrieves ISO/IEC 17025 compliant audit events recorded against
+        this user.
+      summary: User Access & Modification History
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessHistoryList'
+          description: ''
+  /api/v1/users/users/{user_id}/invite/:
+    post:
+      operationId: users_users_invite_create
+      description: Dispatches a secure invitation or flags interactive setup if email
+        delivery is inactive.
+      summary: Initiate Invitation / Password Reset
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationResponse'
+          description: ''
+  /api/v1/users/users/{user_id}/memberships/:
+    get:
+      operationId: users_users_memberships_list
+      description: Returns all active and inactive role memberships for the specified
+        user.
+      summary: List User Memberships
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    post:
+      operationId: users_users_memberships_create
+      description: Attaches a new RBAC role and facility scope to the specified user.
+      summary: Assign Role & Facility Membership
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    delete:
+      operationId: users_users_memberships_destroy
+      description: Deactivates or deletes a specific role membership.
+      summary: Toggle or Revoke Membership
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokeOk'
+          description: ''
+  /api/v1/users/users/{user_id}/memberships/{membership_id}/:
+    get:
+      operationId: users_users_memberships_list_2
+      description: Returns all active and inactive role memberships for the specified
+        user.
+      summary: List User Memberships
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    post:
+      operationId: users_users_memberships_create_2
+      description: Attaches a new RBAC role and facility scope to the specified user.
+      summary: Assign Role & Facility Membership
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MembershipAssignRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembership'
+          description: ''
+    delete:
+      operationId: users_users_memberships_destroy_2
+      description: Deactivates or deletes a specific role membership.
+      summary: Toggle or Revoke Membership
+      parameters:
+      - in: path
+        name: membership_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokeOk'
+          description: ''
+  /api/v1/users/users/{user_id}/reset-password/:
+    post:
+      operationId: users_users_reset_password_create
+      description: Resets the password of the specified user with min 8 characters.
+      summary: Admin Password Reset
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminPasswordResetRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AdminPasswordResetRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdminPasswordResetRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordResetOk'
+          description: ''
   /api/v1/work-orders/assignments/:
     get:
       operationId: work_orders_assignments_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - name: limit
         required: false
@@ -2603,6 +5564,7 @@ paths:
           description: ''
     post:
       operationId: work_orders_assignments_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       tags:
       - work-orders
       requestBody:
@@ -2629,6 +5591,7 @@ paths:
   /api/v1/work-orders/assignments/{id}/:
     get:
       operationId: work_orders_assignments_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2650,6 +5613,7 @@ paths:
           description: ''
     put:
       operationId: work_orders_assignments_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2683,6 +5647,7 @@ paths:
           description: ''
     patch:
       operationId: work_orders_assignments_partial_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2715,6 +5680,7 @@ paths:
           description: ''
     delete:
       operationId: work_orders_assignments_destroy
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2733,6 +5699,7 @@ paths:
   /api/v1/work-orders/orders/:
     get:
       operationId: work_orders_orders_list
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - name: limit
         required: false
@@ -2771,6 +5738,7 @@ paths:
           description: ''
     post:
       operationId: work_orders_orders_create
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       tags:
       - work-orders
       requestBody:
@@ -2797,6 +5765,7 @@ paths:
   /api/v1/work-orders/orders/{id}/:
     get:
       operationId: work_orders_orders_retrieve
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2818,6 +5787,7 @@ paths:
           description: ''
     put:
       operationId: work_orders_orders_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2851,6 +5821,7 @@ paths:
           description: ''
     patch:
       operationId: work_orders_orders_partial_update
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2883,6 +5854,7 @@ paths:
           description: ''
     delete:
       operationId: work_orders_orders_destroy
+      description: Fail-closed queryset and mutation guards. Add before ModelViewSet.
       parameters:
       - in: path
         name: id
@@ -2900,6 +5872,23 @@ paths:
           description: No response body
 components:
   schemas:
+    AccessHistoryList:
+      type: object
+      properties:
+        events:
+          type: array
+          items: {}
+      required:
+      - events
+    AdminPasswordResetRequest:
+      type: object
+      properties:
+        new_password:
+          type: string
+          writeOnly: true
+          minLength: 8
+      required:
+      - new_password
     AuthFailed:
       type: object
       properties:
@@ -2935,6 +5924,9 @@ components:
           type: string
           format: uuid
           readOnly: true
+        organization:
+          type: string
+          format: uuid
         name:
           type: string
           readOnly: true
@@ -2963,10 +5955,41 @@ components:
       - created_at
       - id
       - name
+    ClientRequest:
+      type: object
+      properties:
+        organization:
+          type: string
+          format: uuid
+        organization_name:
+          type: string
+          writeOnly: true
+          minLength: 1
+        organization_country:
+          type: string
+          writeOnly: true
+          minLength: 1
+          default: IN
+        industry_segment:
+          type: string
+          minLength: 1
+          maxLength: 100
+        contact_person:
+          type: string
+          maxLength: 150
+        contact_email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
     CodeEnum:
       enum:
       - AP
       - BD
+      - TRUE_DENSITY
+      - TRUE_POROSITY
       - CCS
       - PLC
       - TC
@@ -2976,23 +5999,35 @@ components:
       - GRAIN_SIZE
       - FLOW
       - ABRASION
+      - ALKALI_RESISTANCE
+      - BONDING_STRENGTH
+      - JOINT_STABILITY
       - MOR
       - REVERSIBLE_THERMAL_EXP
+      - ASH_CONTENT
+      - RESIDUAL_QUARTZ
       type: string
       description: |-
         * `AP` - Apparent Porosity (AP)
         * `BD` - Bulk Density (BD)
+        * `TRUE_DENSITY` - True Density
+        * `TRUE_POROSITY` - True Porosity
         * `CCS` - Cold Crushing Strength (CCS)
         * `PLC` - Permanent Linear Change (PLC)
         * `TC` - Thermal Conductivity (TC)
         * `CREEP` - Creep in Compression
         * `RUL` - Refractoriness Under Load (RUL)
-        * `CHEMICAL_ANALYSIS` - Chemical Analysis (WD-XRF)
+        * `CHEMICAL_ANALYSIS` - Chemical Analysis (WD-XRF / Wet)
         * `GRAIN_SIZE` - Grain Size Distribution
         * `FLOW` - Flowability of Monolithics
         * `ABRASION` - Abrasion Resistance
+        * `ALKALI_RESISTANCE` - Alkali Resistance
+        * `BONDING_STRENGTH` - Bonding Strength
+        * `JOINT_STABILITY` - Joint Stability
         * `MOR` - Modulus of Rupture (Cold / Hot)
         * `REVERSIBLE_THERMAL_EXP` - Reversible Thermal Expansion
+        * `ASH_CONTENT` - Ash Content
+        * `RESIDUAL_QUARTZ` - Residual Quartz
     ConsolidatedReport:
       type: object
       properties:
@@ -3047,6 +6082,51 @@ components:
       - project
       - project_code
       - samples
+    ConsolidatedReportRequest:
+      type: object
+      properties:
+        crc_number:
+          type: string
+          minLength: 1
+          description: e.g. DC-CRC-2026-BF6-01
+          maxLength: 60
+        project:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        status:
+          $ref: '#/components/schemas/Status6c4Enum'
+        samples:
+          type: array
+          items:
+            type: string
+            format: uuid
+        report_snapshot_json: {}
+        sha256_hash:
+          type: string
+          maxLength: 64
+        approved_by:
+          type: string
+          format: uuid
+        approved_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - approved_by
+      - crc_number
+      - project
+      - samples
+    DeleteMemOk:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
     Deviation:
       type: object
       properties:
@@ -3136,6 +6216,44 @@ components:
         * `INDETERMINATE` - Indeterminate (Qualified Value Ambiguity)
         * `NEEDS_REVIEW` - Needs Senior Metallurgist Review
         * `MISSING_DATA` - Missing Data
+    FacilitiesDirectory:
+      type: object
+      properties:
+        organizations:
+          type: array
+          items: {}
+      required:
+      - organizations
+    FacilityDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        organization_name:
+          type: string
+        name:
+          type: string
+        code:
+          type: string
+        city:
+          type: string
+        is_primary:
+          type: boolean
+        is_active:
+          type: boolean
+      required:
+      - city
+      - code
+      - id
+      - is_active
+      - is_primary
+      - name
+      - organization_id
+      - organization_name
     FinalDecision:
       type: object
       properties:
@@ -3315,6 +6433,13 @@ components:
           type: string
           description: e.g. EQ-FURN-01
           maxLength: 50
+        machine_sl_no:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: 'DCRS instrument inventory serial # (1-15)'
         name:
           type: string
           maxLength: 150
@@ -3341,10 +6466,13 @@ components:
         serial_number:
           type: string
           maxLength: 100
+        interface_type:
+          $ref: '#/components/schemas/InterfaceTypeEnum'
         max_temperature_c:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           nullable: true
         max_load_kn:
           type: string
@@ -3357,6 +6485,9 @@ components:
           type: string
           format: date
           nullable: true
+        is_calibration_valid:
+          type: boolean
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -3366,6 +6497,7 @@ components:
       - asset_tag
       - created_at
       - id
+      - is_calibration_valid
       - laboratory
       - laboratory_name
       - manufacturer
@@ -3380,6 +6512,13 @@ components:
           minLength: 1
           description: e.g. EQ-FURN-01
           maxLength: 50
+        machine_sl_no:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: 'DCRS instrument inventory serial # (1-15)'
         name:
           type: string
           minLength: 1
@@ -3403,10 +6542,13 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+        interface_type:
+          $ref: '#/components/schemas/InterfaceTypeEnum'
         max_temperature_c:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           nullable: true
         max_load_kn:
           type: string
@@ -3426,6 +6568,47 @@ components:
       - model_number
       - name
       - serial_number
+    InterfaceTypeEnum:
+      enum:
+      - MANUAL
+      - SERIAL_USB
+      - FILE_WATCH
+      - PLC_MODBUS
+      - PC_SOFTWARE
+      type: string
+      description: |-
+        * `MANUAL` - Manual Entry
+        * `SERIAL_USB` - Serial / USB COM (Balance / Caliper)
+        * `FILE_WATCH` - PC File Export Watcher (XRF / Thermal)
+        * `PLC_MODBUS` - Industrial PLC (Modbus-TCP / OPC-UA)
+        * `PC_SOFTWARE` - Connected PC Software (Creep / RUL)
+    InvitationResponse:
+      type: object
+      properties:
+        delivered:
+          type: boolean
+        channel:
+          type: string
+        message:
+          type: string
+      required:
+      - channel
+      - delivered
+      - message
+    LabTypeEnum:
+      enum:
+      - GENERAL
+      - PHYSICAL
+      - CHEMICAL
+      - MECHANICAL
+      - THERMAL
+      type: string
+      description: |-
+        * `GENERAL` - General Refractory Laboratory
+        * `PHYSICAL` - Physical Properties Laboratory (AP/BD/Sieve)
+        * `CHEMICAL` - Chemical Analysis Laboratory (XRF/Wet)
+        * `MECHANICAL` - Mechanical Testing Laboratory (CCS/MOR)
+        * `THERMAL` - High-Temperature Thermal Laboratory (PLC/Creep/RUL/TC)
     Laboratory:
       type: object
       properties:
@@ -3442,9 +6625,15 @@ components:
         facility_code:
           type: string
           readOnly: true
+        code:
+          type: string
+          description: e.g. LAB-PHYS, LAB-CHEM, LAB-THERM
+          maxLength: 50
         name:
           type: string
           maxLength: 200
+        lab_type:
+          $ref: '#/components/schemas/LabTypeEnum'
         accreditation_scope:
           type: string
           maxLength: 150
@@ -3484,12 +6673,17 @@ components:
         sample_code:
           type: string
           readOnly: true
+        crc_code:
+          type: string
+          readOnly: true
+          nullable: true
         status:
           $ref: '#/components/schemas/Status6c4Enum'
         revision_number:
           type: integer
-          maximum: 32767
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
         report_snapshot_json: {}
         sha256_hash:
           type: string
@@ -3509,6 +6703,7 @@ components:
           format: date-time
           readOnly: true
       required:
+      - crc_code
       - created_at
       - id
       - issued_by
@@ -3531,8 +6726,9 @@ components:
           $ref: '#/components/schemas/Status6c4Enum'
         revision_number:
           type: integer
-          maximum: 32767
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
         report_snapshot_json: {}
         sha256_hash:
           type: string
@@ -3548,6 +6744,31 @@ components:
       - issued_by
       - report_number
       - sample
+    LaboratoryRequest:
+      type: object
+      properties:
+        facility:
+          type: string
+          format: uuid
+        code:
+          type: string
+          description: e.g. LAB-PHYS, LAB-CHEM, LAB-THERM
+          maxLength: 50
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        lab_type:
+          $ref: '#/components/schemas/LabTypeEnum'
+        accreditation_scope:
+          type: string
+          minLength: 1
+          maxLength: 150
+        is_operational:
+          type: boolean
+      required:
+      - facility
+      - name
     LoginError:
       type: object
       properties:
@@ -3585,12 +6806,16 @@ components:
           readOnly: true
         code:
           type: string
-          description: e.g. MAT-MBC-01
+          description: e.g. MAT-SLC-01
           maxLength: 50
         name:
           type: string
-          description: e.g. Mullite-Bonded Corundum Brick
+          description: e.g. Silica SLC (BFS) or Mullite-Bonded Corundum Brick
           maxLength: 200
+        dc_code:
+          type: string
+          description: Danieli Corus shape/product code, e.g. K (checker)
+          maxLength: 80
         category:
           $ref: '#/components/schemas/CategoryEnum'
         nominal_al2o3_pct:
@@ -3605,8 +6830,9 @@ components:
           nullable: true
         max_service_temp_c:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           nullable: true
       required:
       - category
@@ -3639,6 +6865,9 @@ components:
         material_code:
           type: string
           readOnly: true
+        material_dc_code:
+          type: string
+          readOnly: true
         vendor:
           type: string
           format: uuid
@@ -3647,8 +6876,9 @@ components:
           readOnly: true
         quantity_units:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           description: Total number of whole refractory units produced
         manufacturing_date:
           type: string
@@ -3664,6 +6894,7 @@ components:
       - lot_number
       - material
       - material_code
+      - material_dc_code
       - material_name
       - project
       - project_code
@@ -3689,8 +6920,9 @@ components:
           format: uuid
         quantity_units:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           description: Total number of whole refractory units produced
         manufacturing_date:
           type: string
@@ -3702,6 +6934,45 @@ components:
       - project
       - quantity_units
       - vendor
+    MaterialRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          description: e.g. MAT-SLC-01
+          maxLength: 50
+        name:
+          type: string
+          minLength: 1
+          description: e.g. Silica SLC (BFS) or Mullite-Bonded Corundum Brick
+          maxLength: 200
+        dc_code:
+          type: string
+          description: Danieli Corus shape/product code, e.g. K (checker)
+          maxLength: 80
+        category:
+          $ref: '#/components/schemas/CategoryEnum'
+        nominal_al2o3_pct:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        nominal_sio2_pct:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        max_service_temp_c:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+      required:
+      - category
+      - code
+      - name
     Measurement:
       type: object
       properties:
@@ -3709,6 +6980,9 @@ components:
           type: string
           format: uuid
           readOnly: true
+        test_run:
+          type: string
+          format: uuid
         parameter_name:
           type: string
           description: e.g. Dry Mass m1, Hydrostatic Mass m2, Peak Load Fmax
@@ -3721,9 +6995,12 @@ components:
           type: string
           format: decimal
           pattern: ^-?\d{0,8}(?:\.\d{0,4})?$
+          readOnly: true
           nullable: true
         qualifier:
-          $ref: '#/components/schemas/QualifierEnum'
+          allOf:
+          - $ref: '#/components/schemas/QualifierEnum'
+          readOnly: true
         unit:
           type: string
           maxLength: 30
@@ -3734,12 +7011,18 @@ components:
       required:
       - id
       - measured_at
+      - numeric_value
       - parameter_name
+      - qualifier
       - raw_input_text
+      - test_run
       - unit
     MeasurementRequest:
       type: object
       properties:
+        test_run:
+          type: string
+          format: uuid
         parameter_name:
           type: string
           minLength: 1
@@ -3750,13 +7033,6 @@ components:
           minLength: 1
           description: Verbatim reading as entered by technician
           maxLength: 100
-        numeric_value:
-          type: string
-          format: decimal
-          pattern: ^-?\d{0,8}(?:\.\d{0,4})?$
-          nullable: true
-        qualifier:
-          $ref: '#/components/schemas/QualifierEnum'
         unit:
           type: string
           minLength: 1
@@ -3764,7 +7040,64 @@ components:
       required:
       - parameter_name
       - raw_input_text
+      - test_run
       - unit
+    MembershipAssignRequest:
+      type: object
+      properties:
+        role_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+          nullable: true
+        facility_id:
+          type: string
+          format: uuid
+          nullable: true
+        laboratory_area_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_primary:
+          type: boolean
+          default: false
+        approval_justification:
+          type: string
+          default: ''
+      required:
+      - role_id
+    OrganizationDetail:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        org_type:
+          type: string
+        country:
+          type: string
+        address:
+          type: string
+        accreditation_number:
+          type: string
+          nullable: true
+        is_active:
+          type: boolean
+        facilities_count:
+          type: integer
+          default: 0
+      required:
+      - accreditation_number
+      - address
+      - country
+      - id
+      - is_active
+      - name
+      - org_type
     OrganizationEnum:
       enum:
       - ISO
@@ -3777,6 +7110,59 @@ components:
         * `ASTM` - ASTM
         * `EN` - EN
         * `DIN` - DIN
+    OrganizationMembership:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        organization_id:
+          type: string
+          format: uuid
+          readOnly: true
+        organization_name:
+          type: string
+          readOnly: true
+        facility_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        facility_name:
+          type: string
+          readOnly: true
+          nullable: true
+        facility_code:
+          type: string
+          readOnly: true
+          nullable: true
+        laboratory_area_name:
+          type: string
+          readOnly: true
+          nullable: true
+        laboratory_area_code:
+          type: string
+          readOnly: true
+          nullable: true
+        role:
+          allOf:
+          - $ref: '#/components/schemas/Role'
+          readOnly: true
+        is_primary:
+          type: boolean
+        is_active:
+          type: boolean
+      required:
+      - facility_code
+      - facility_id
+      - facility_name
+      - id
+      - laboratory_area_code
+      - laboratory_area_name
+      - organization_id
+      - organization_name
+      - role
     OutcomeEnum:
       enum:
       - APPROVED_SPEC
@@ -4006,6 +7392,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MaterialLot'
+    PaginatedMeasurementList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Measurement'
     PaginatedProjectList:
       type: object
       required:
@@ -4121,6 +7530,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Sample'
+    PaginatedSpecificationLimitList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpecificationLimit'
     PaginatedSpecificationSetList:
       type: object
       required:
@@ -4328,6 +7760,42 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WorkOrder'
+    PasswordResetOk:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    PatchedClientRequest:
+      type: object
+      properties:
+        organization:
+          type: string
+          format: uuid
+        organization_name:
+          type: string
+          writeOnly: true
+          minLength: 1
+        organization_country:
+          type: string
+          writeOnly: true
+          minLength: 1
+          default: IN
+        industry_segment:
+          type: string
+          minLength: 1
+          maxLength: 100
+        contact_person:
+          type: string
+          maxLength: 150
+        contact_email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
     PatchedDeviationRequest:
       type: object
       properties:
@@ -4369,6 +7837,13 @@ components:
           minLength: 1
           description: e.g. EQ-FURN-01
           maxLength: 50
+        machine_sl_no:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: 'DCRS instrument inventory serial # (1-15)'
         name:
           type: string
           minLength: 1
@@ -4392,10 +7867,13 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+        interface_type:
+          $ref: '#/components/schemas/InterfaceTypeEnum'
         max_temperature_c:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           nullable: true
         max_load_kn:
           type: string
@@ -4408,6 +7886,28 @@ components:
           type: string
           format: date
           nullable: true
+    PatchedLaboratoryRequest:
+      type: object
+      properties:
+        facility:
+          type: string
+          format: uuid
+        code:
+          type: string
+          description: e.g. LAB-PHYS, LAB-CHEM, LAB-THERM
+          maxLength: 50
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        lab_type:
+          $ref: '#/components/schemas/LabTypeEnum'
+        accreditation_scope:
+          type: string
+          minLength: 1
+          maxLength: 150
+        is_operational:
+          type: boolean
     PatchedMaterialLotRequest:
       type: object
       properties:
@@ -4427,13 +7927,90 @@ components:
           format: uuid
         quantity_units:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           description: Total number of whole refractory units produced
         manufacturing_date:
           type: string
           format: date
           nullable: true
+    PatchedMaterialRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          description: e.g. MAT-SLC-01
+          maxLength: 50
+        name:
+          type: string
+          minLength: 1
+          description: e.g. Silica SLC (BFS) or Mullite-Bonded Corundum Brick
+          maxLength: 200
+        dc_code:
+          type: string
+          description: Danieli Corus shape/product code, e.g. K (checker)
+          maxLength: 80
+        category:
+          $ref: '#/components/schemas/CategoryEnum'
+        nominal_al2o3_pct:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        nominal_sio2_pct:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        max_service_temp_c:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+    PatchedMeasurementRequest:
+      type: object
+      properties:
+        test_run:
+          type: string
+          format: uuid
+        parameter_name:
+          type: string
+          minLength: 1
+          description: e.g. Dry Mass m1, Hydrostatic Mass m2, Peak Load Fmax
+          maxLength: 100
+        raw_input_text:
+          type: string
+          minLength: 1
+          description: Verbatim reading as entered by technician
+          maxLength: 100
+        unit:
+          type: string
+          minLength: 1
+          maxLength: 30
+    PatchedMembershipUpdateRequest:
+      type: object
+      properties:
+        role_id:
+          type: string
+          format: uuid
+        facility_id:
+          type: string
+          format: uuid
+          nullable: true
+        laboratory_area_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_primary:
+          type: boolean
+        is_active:
+          type: boolean
+        approval_justification:
+          type: string
+          default: ''
     PatchedProjectRequest:
       type: object
       properties:
@@ -4513,9 +8090,6 @@ components:
           maxLength: 30
         is_manual_entry:
           type: boolean
-        technician:
-          type: string
-          format: uuid
     PatchedRetestRequestRequest:
       type: object
       properties:
@@ -4535,7 +8109,12 @@ components:
         sample_code:
           type: string
           minLength: 1
-          description: e.g. DC-SMP-2026-0842
+          description: e.g. Lot 10 kka/01 or DC-SMP-2026-0842
+          maxLength: 50
+        crc_code:
+          type: string
+          nullable: true
+          description: CRC Lab Code e.g. 87563
           maxLength: 50
         material_lot:
           type: string
@@ -4543,12 +8122,13 @@ components:
         current_facility:
           type: string
           format: uuid
-        status:
-          $ref: '#/components/schemas/SampleStatusEnum'
+        sample_category:
+          $ref: '#/components/schemas/SampleCategoryEnum'
         quantity_bricks:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           description: Whole refractory brick units in lot delivery
         sampling_date:
           type: string
@@ -4558,9 +8138,21 @@ components:
           minLength: 1
           description: Inspector who sampled per ISO 5022 / R-01
           maxLength: 150
+        lead_time_days:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: Lead time required for testing (R-01 checklist)
+        expected_start_date:
+          type: string
+          format: date
+          nullable: true
+          description: Expected start date of testing (R-01 checklist)
         is_counter_sample:
           type: boolean
-          description: Retained 24 months per Procedure R-01 §6
+          description: Retained per Procedure R-01 for future reference
         notes:
           type: string
     PatchedTestAssignmentRequest:
@@ -4583,8 +8175,9 @@ components:
           format: uuid
         test_temperature_c:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           nullable: true
           description: e.g. 1500°C for Creep / 1680°C for RUL
         soaking_time_hours:
@@ -4599,6 +8192,13 @@ components:
           pattern: ^-?\d{0,3}(?:\.\d{0,3})?$
           nullable: true
           description: e.g. 0.200 MPa for RUL/Creep
+        tc_temperatures_c:
+          description: Thermal Conductivity setpoints [T1, T2, T3, T4] in °C
+        is_addon:
+          type: boolean
+          description: True if manually added beyond predefined quality test suite
+        addon_reason:
+          type: string
         status:
           $ref: '#/components/schemas/TestAssignmentStatusEnum'
         started_at:
@@ -4617,12 +8217,10 @@ components:
           format: uuid
         run_number:
           type: integer
-          maximum: 32767
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           default: 1
-        technician:
-          type: string
-          format: uuid
         instrument:
           type: string
           format: uuid
@@ -4645,6 +8243,47 @@ components:
           pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
         remarks:
           type: string
+    PatchedUserUpdateRequest:
+      type: object
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        job_title:
+          type: string
+          maxLength: 150
+        phone_number:
+          type: string
+          maxLength: 40
+        is_active:
+          type: boolean
+    PatchedVendorRequest:
+      type: object
+      properties:
+        organization:
+          type: string
+          format: uuid
+        vendor_code:
+          type: string
+          minLength: 1
+          description: e.g. VEND-RHIMAG-01
+          maxLength: 50
+        organization_name:
+          type: string
+          writeOnly: true
+          minLength: 1
+        organization_country:
+          type: string
+          writeOnly: true
+          minLength: 1
+          default: IN
+        iso_certified:
+          type: boolean
     PatchedWorkOrderRequest:
       type: object
       properties:
@@ -4666,6 +8305,28 @@ components:
         target_completion_date:
           type: string
           format: date
+    PermittedScopeResponse:
+      type: object
+      properties:
+        user_id:
+          type: string
+        email:
+          type: string
+        roles:
+          type: array
+          items: {}
+        facilities:
+          type: array
+          items: {}
+        capabilities:
+          type: object
+          additionalProperties: {}
+      required:
+      - capabilities
+      - email
+      - facilities
+      - roles
+      - user_id
     PriorityEnum:
       enum:
       - ROUTINE
@@ -4897,6 +8558,7 @@ components:
         technician:
           type: string
           format: uuid
+          readOnly: true
         technician_name:
           type: string
           readOnly: true
@@ -4961,13 +8623,9 @@ components:
           maxLength: 30
         is_manual_entry:
           type: boolean
-        technician:
-          type: string
-          format: uuid
       required:
       - parameter_code
       - raw_input_text
-      - technician
       - test_method
       - test_run
       - unit
@@ -5021,6 +8679,73 @@ components:
       required:
       - original_result
       - reason
+    RevokeOk:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    Role:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        role_type:
+          $ref: '#/components/schemas/RoleTypeEnum'
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+        can_sign_certificates:
+          type: boolean
+          description: Authorized technical/scientific approver for certificates
+        can_verify_results:
+          type: boolean
+          description: Can perform QA review and statistical verification
+        can_input_results:
+          type: boolean
+          description: Can input metrological testing results
+        can_manage_samples:
+          type: boolean
+          description: Can register, intake, and sub-sample specimens
+        can_manage_storage:
+          type: boolean
+          description: Can manage archive racks and disposal
+        can_manage_facility:
+          type: boolean
+          description: Can manage equipment and lab areas
+      required:
+      - id
+      - name
+      - role_type
+    RoleTypeEnum:
+      enum:
+      - SUPER_ADMIN
+      - FACILITY_MANAGER
+      - SAMPLE_CLERK
+      - INSPECTOR
+      - LAB_MANAGER
+      - LAB_TECHNICIAN
+      - QA_REVIEWER
+      - AUTHORIZED_APPROVER
+      - REPORT_COORDINATOR
+      - STORAGE_CUSTODIAN
+      type: string
+      description: |-
+        * `SUPER_ADMIN` - Super Admin
+        * `FACILITY_MANAGER` - Facility Manager
+        * `SAMPLE_CLERK` - Sample Clerk
+        * `INSPECTOR` - Inspector
+        * `LAB_MANAGER` - Lab Manager
+        * `LAB_TECHNICIAN` - Lab Technician
+        * `QA_REVIEWER` - QA Reviewer
+        * `AUTHORIZED_APPROVER` - Authorized Approver
+        * `REPORT_COORDINATOR` - Report Coordinator
+        * `STORAGE_CUSTODIAN` - Storage Custodian
     Sample:
       type: object
       properties:
@@ -5030,8 +8755,18 @@ components:
           readOnly: true
         sample_code:
           type: string
-          description: e.g. DC-SMP-2026-0842
+          description: e.g. Lot 10 kka/01 or DC-SMP-2026-0842
           maxLength: 50
+        crc_code:
+          type: string
+          nullable: true
+          description: CRC Lab Code e.g. 87563
+          maxLength: 50
+        qr_code_token:
+          type: string
+          readOnly: true
+          nullable: true
+          description: Unique barcode/QR scan token
         material_lot:
           type: string
           format: uuid
@@ -5041,7 +8776,13 @@ components:
         material_name:
           type: string
           readOnly: true
+        material_dc_code:
+          type: string
+          readOnly: true
         project_code:
+          type: string
+          readOnly: true
+        vendor_name:
           type: string
           readOnly: true
         current_facility:
@@ -5050,12 +8791,17 @@ components:
         facility_name:
           type: string
           readOnly: true
+        sample_category:
+          $ref: '#/components/schemas/SampleCategoryEnum'
         status:
-          $ref: '#/components/schemas/SampleStatusEnum'
+          allOf:
+          - $ref: '#/components/schemas/SampleStatusEnum'
+          readOnly: true
         quantity_bricks:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           description: Whole refractory brick units in lot delivery
         sampling_date:
           type: string
@@ -5064,9 +8810,28 @@ components:
           type: string
           description: Inspector who sampled per ISO 5022 / R-01
           maxLength: 150
+        lead_time_days:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: Lead time required for testing (R-01 checklist)
+        expected_start_date:
+          type: string
+          format: date
+          nullable: true
+          description: Expected start date of testing (R-01 checklist)
         is_counter_sample:
           type: boolean
-          description: Retained 24 months per Procedure R-01 §6
+          description: Retained per Procedure R-01 for future reference
+        retest_of:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+          description: Links a retest sample (e.g. 87563-RT1) to its original sample
+            record
         notes:
           type: string
         receipt_record:
@@ -5076,6 +8841,10 @@ components:
         collection_record:
           allOf:
           - $ref: '#/components/schemas/SampleCollection'
+          readOnly: true
+        test_checklist:
+          allOf:
+          - $ref: '#/components/schemas/SampleTestChecklist'
           readOnly: true
         photos:
           type: array
@@ -5102,17 +8871,35 @@ components:
       - facility_name
       - id
       - lot_number
+      - material_dc_code
       - material_lot
       - material_name
       - photos
       - project_code
+      - qr_code_token
       - quantity_bricks
       - receipt_record
+      - retest_of
       - sample_code
       - sampled_by
       - sampling_date
       - specimens
+      - status
+      - test_checklist
       - updated_at
+      - vendor_name
+    SampleCategoryEnum:
+      enum:
+      - BRICKS
+      - CASTABLE
+      - INSULATION
+      - MORTAR
+      type: string
+      description: |-
+        * `BRICKS` - Bricks
+        * `CASTABLE` - Castable / Monolithic
+        * `INSULATION` - Insulation
+        * `MORTAR` - Mortar / Jointing Mix
     SampleCollection:
       type: object
       properties:
@@ -5172,18 +8959,31 @@ components:
           readOnly: true
         sample_code:
           type: string
-          description: e.g. DC-SMP-2026-0842
+          description: e.g. Lot 10 kka/01 or DC-SMP-2026-0842
           maxLength: 50
+        crc_code:
+          type: string
+          nullable: true
+          description: CRC Lab Code e.g. 87563
+          maxLength: 50
+        qr_code_token:
+          type: string
+          readOnly: true
+          nullable: true
+          description: Unique barcode/QR scan token
         material_lot:
           type: string
           format: uuid
         current_facility:
           type: string
           format: uuid
+        sample_category:
+          $ref: '#/components/schemas/SampleCategoryEnum'
         quantity_bricks:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           description: Whole refractory brick units in lot delivery
         sampling_date:
           type: string
@@ -5192,15 +8992,28 @@ components:
           type: string
           description: Inspector who sampled per ISO 5022 / R-01
           maxLength: 150
+        lead_time_days:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: Lead time required for testing (R-01 checklist)
+        expected_start_date:
+          type: string
+          format: date
+          nullable: true
+          description: Expected start date of testing (R-01 checklist)
         is_counter_sample:
           type: boolean
-          description: Retained 24 months per Procedure R-01 §6
+          description: Retained per Procedure R-01 for future reference
         notes:
           type: string
       required:
       - current_facility
       - id
       - material_lot
+      - qr_code_token
       - quantity_bricks
       - sample_code
       - sampled_by
@@ -5211,7 +9024,12 @@ components:
         sample_code:
           type: string
           minLength: 1
-          description: e.g. DC-SMP-2026-0842
+          description: e.g. Lot 10 kka/01 or DC-SMP-2026-0842
+          maxLength: 50
+        crc_code:
+          type: string
+          nullable: true
+          description: CRC Lab Code e.g. 87563
           maxLength: 50
         material_lot:
           type: string
@@ -5219,10 +9037,13 @@ components:
         current_facility:
           type: string
           format: uuid
+        sample_category:
+          $ref: '#/components/schemas/SampleCategoryEnum'
         quantity_bricks:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           description: Whole refractory brick units in lot delivery
         sampling_date:
           type: string
@@ -5232,9 +9053,21 @@ components:
           minLength: 1
           description: Inspector who sampled per ISO 5022 / R-01
           maxLength: 150
+        lead_time_days:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: Lead time required for testing (R-01 checklist)
+        expected_start_date:
+          type: string
+          format: date
+          nullable: true
+          description: Expected start date of testing (R-01 checklist)
         is_counter_sample:
           type: boolean
-          description: Retained 24 months per Procedure R-01 §6
+          description: Retained per Procedure R-01 for future reference
         notes:
           type: string
       required:
@@ -5251,10 +9084,17 @@ components:
           type: string
           format: uuid
           readOnly: true
+        image:
+          type: string
+          format: uri
+          nullable: true
         image_url:
           type: string
           description: Stored asset URL
           maxLength: 500
+        resolved_url:
+          type: string
+          readOnly: true
         caption:
           type: string
           maxLength: 255
@@ -5267,14 +9107,17 @@ components:
       required:
       - caption
       - id
-      - image_url
+      - resolved_url
       - uploaded_at
     SamplePhotoRequest:
       type: object
       properties:
+        image:
+          type: string
+          format: binary
+          nullable: true
         image_url:
           type: string
-          minLength: 1
           description: Stored asset URL
           maxLength: 500
         caption:
@@ -5285,7 +9128,6 @@ components:
           type: boolean
       required:
       - caption
-      - image_url
     SampleReceipt:
       type: object
       properties:
@@ -5342,7 +9184,12 @@ components:
         sample_code:
           type: string
           minLength: 1
-          description: e.g. DC-SMP-2026-0842
+          description: e.g. Lot 10 kka/01 or DC-SMP-2026-0842
+          maxLength: 50
+        crc_code:
+          type: string
+          nullable: true
+          description: CRC Lab Code e.g. 87563
           maxLength: 50
         material_lot:
           type: string
@@ -5350,12 +9197,13 @@ components:
         current_facility:
           type: string
           format: uuid
-        status:
-          $ref: '#/components/schemas/SampleStatusEnum'
+        sample_category:
+          $ref: '#/components/schemas/SampleCategoryEnum'
         quantity_bricks:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           description: Whole refractory brick units in lot delivery
         sampling_date:
           type: string
@@ -5365,9 +9213,21 @@ components:
           minLength: 1
           description: Inspector who sampled per ISO 5022 / R-01
           maxLength: 150
+        lead_time_days:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+          description: Lead time required for testing (R-01 checklist)
+        expected_start_date:
+          type: string
+          format: date
+          nullable: true
+          description: Expected start date of testing (R-01 checklist)
         is_counter_sample:
           type: boolean
-          description: Retained 24 months per Procedure R-01 §6
+          description: Retained per Procedure R-01 for future reference
         notes:
           type: string
       required:
@@ -5401,6 +9261,116 @@ components:
         * `STORED` - Archived in Counter-Sample Storage
         * `HELD_DAMAGED` - Held: Packaging Damage / Moisture Exposure
         * `REJECTED` - Rejected / Non-Compliant Lot
+    SampleTestChecklist:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        sample:
+          type: string
+          format: uuid
+          readOnly: true
+        tests_selected:
+          description: List of selected TestCategory codes e.g. ['AP', 'BD', 'CCS',
+            'PLC', 'CREEP', 'RUL', 'CHEMICAL_ANALYSIS']
+        ccs_temp_c:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        ccs_soaking_hours:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,1})?$
+          nullable: true
+        plc_temp_c:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        plc_soaking_hours:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,1})?$
+          nullable: true
+        tc_temperatures_c:
+          description: Thermal Conductivity temperatures [T1, T2, T3, T4]
+        chemical_elements:
+          description: Selected chemical elements e.g. ['Al2O3', 'SiO2', 'Fe2O3',
+            'TiO2', 'K2O', 'Na2O', 'CaO', 'MgO', 'P2O5']
+        other_tests_description:
+          type: string
+        testing_standards_followed:
+          type: string
+        remarks:
+          type: string
+        created_by:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        created_by_name:
+          type: string
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - created_by
+      - created_by_name
+      - id
+      - sample
+      - updated_at
+    SampleTestChecklistRequest:
+      type: object
+      properties:
+        tests_selected:
+          description: List of selected TestCategory codes e.g. ['AP', 'BD', 'CCS',
+            'PLC', 'CREEP', 'RUL', 'CHEMICAL_ANALYSIS']
+        ccs_temp_c:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        ccs_soaking_hours:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,1})?$
+          nullable: true
+        plc_temp_c:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        plc_soaking_hours:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,1})?$
+          nullable: true
+        tc_temperatures_c:
+          description: Thermal Conductivity temperatures [T1, T2, T3, T4]
+        chemical_elements:
+          description: Selected chemical elements e.g. ['Al2O3', 'SiO2', 'Fe2O3',
+            'TiO2', 'K2O', 'Na2O', 'CaO', 'MgO', 'P2O5']
+        other_tests_description:
+          type: string
+        testing_standards_followed:
+          type: string
+        remarks:
+          type: string
     SeverityEnum:
       enum:
       - MINOR
@@ -5418,6 +9388,9 @@ components:
           type: string
           format: uuid
           readOnly: true
+        specification_set:
+          type: string
+          format: uuid
         test_definition:
           type: string
           format: uuid
@@ -5427,10 +9400,24 @@ components:
         test_name:
           type: string
           readOnly: true
+        material:
+          type: string
+          format: uuid
+          nullable: true
+        material_name:
+          type: string
+          readOnly: true
+          nullable: true
         material_grade:
           type: string
-          description: e.g. Mullite-Bonded Corundum
+          description: e.g. Silica SLC (BFS) or Mullite-Bonded Corundum
           maxLength: 150
+        parameter_code:
+          type: string
+          default: ''
+          description: Specific sub-parameter e.g. BD, AP, CCS, PLC, Al2O3, SiO2,
+            Fe2O3, TiO2, CaO, K2O_Na2O, T0.5, T2, T5
+          maxLength: 40
         min_value:
           type: string
           format: decimal
@@ -5444,12 +9431,19 @@ components:
         unit:
           type: string
           maxLength: 30
+        display_spec_text:
+          type: string
+          description: Formatted DC specification text for CRC reports, e.g. '> 1750',
+            '< ± 0.2', '> 95'
+          maxLength: 80
         is_critical:
           type: boolean
           description: Failing this metric causes automatic batch rejection
       required:
       - id
       - material_grade
+      - material_name
+      - specification_set
       - test_code
       - test_definition
       - test_name
@@ -5496,8 +9490,9 @@ components:
           maxLength: 60
         sub_index:
           type: integer
-          maximum: 32767
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           description: 'Specimen index #1, #2, #3...'
         geometry:
           type: string
@@ -5543,8 +9538,9 @@ components:
           maxLength: 60
         sub_index:
           type: integer
-          maximum: 32767
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           description: 'Specimen index #1, #2, #3...'
         geometry:
           type: string
@@ -5650,8 +9646,9 @@ components:
           readOnly: true
         test_temperature_c:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           nullable: true
           description: e.g. 1500°C for Creep / 1680°C for RUL
         soaking_time_hours:
@@ -5666,6 +9663,13 @@ components:
           pattern: ^-?\d{0,3}(?:\.\d{0,3})?$
           nullable: true
           description: e.g. 0.200 MPa for RUL/Creep
+        tc_temperatures_c:
+          description: Thermal Conductivity setpoints [T1, T2, T3, T4] in °C
+        is_addon:
+          type: boolean
+          description: True if manually added beyond predefined quality test suite
+        addon_reason:
+          type: string
         status:
           $ref: '#/components/schemas/TestAssignmentStatusEnum'
         started_at:
@@ -5708,8 +9712,9 @@ components:
           format: uuid
         test_temperature_c:
           type: integer
-          maximum: 2147483647
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           nullable: true
           description: e.g. 1500°C for Creep / 1680°C for RUL
         soaking_time_hours:
@@ -5724,6 +9729,13 @@ components:
           pattern: ^-?\d{0,3}(?:\.\d{0,3})?$
           nullable: true
           description: e.g. 0.200 MPa for RUL/Creep
+        tc_temperatures_c:
+          description: Thermal Conductivity setpoints [T1, T2, T3, T4] in °C
+        is_addon:
+          type: boolean
+          description: True if manually added beyond predefined quality test suite
+        addon_reason:
+          type: string
         status:
           $ref: '#/components/schemas/TestAssignmentStatusEnum'
         started_at:
@@ -5779,8 +9791,9 @@ components:
           maxLength: 200
         standard_turnaround_days:
           type: integer
-          maximum: 32767
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
         is_active:
           type: boolean
         methods:
@@ -5814,8 +9827,7 @@ components:
           $ref: '#/components/schemas/OrganizationEnum'
         applicable_product_category:
           type: string
-          description: e.g. Dense Shaped, Insulating Firebrick, Monolithics (not universally
-            applicable)
+          description: e.g. Dense Shaped, Insulating Firebrick, Monolithics, Mortars
           maxLength: 50
         is_accredited:
           type: boolean
@@ -5835,10 +9847,21 @@ components:
           readOnly: true
         name:
           type: string
-          description: e.g. Blast Furnace Hearth & Tuyere Lining Suite
+          description: e.g. Silica SLC (BFS) K-Checker Standard Suite
           maxLength: 150
         description:
           type: string
+        material:
+          type: string
+          format: uuid
+          nullable: true
+        material_name:
+          type: string
+          readOnly: true
+          nullable: true
+        material_category:
+          type: string
+          maxLength: 40
         methods:
           type: array
           items:
@@ -5848,6 +9871,7 @@ components:
           type: boolean
       required:
       - id
+      - material_name
       - methods
       - name
     TestRun:
@@ -5862,12 +9886,14 @@ components:
           format: uuid
         run_number:
           type: integer
-          maximum: 32767
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           default: 1
         technician:
           type: string
           format: uuid
+          readOnly: true
         technician_name:
           type: string
           readOnly: true
@@ -5924,12 +9950,10 @@ components:
           format: uuid
         run_number:
           type: integer
-          maximum: 32767
+          maximum: 9223372036854775807
           minimum: 0
+          format: int64
           default: 1
-        technician:
-          type: string
-          format: uuid
         instrument:
           type: string
           format: uuid
@@ -5956,7 +9980,6 @@ components:
       - assignment
       - instrument
       - started_at
-      - technician
     TestRunStatusEnum:
       enum:
       - RUNNING
@@ -5967,6 +9990,117 @@ components:
         * `RUNNING` - Running on Bench
         * `COMPLETED` - Execution Completed
         * `ABORTED` - Aborted / Machine Tripped
+    UserCreateRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          minLength: 8
+        job_title:
+          type: string
+          default: ''
+          maxLength: 150
+        phone_number:
+          type: string
+          default: ''
+          maxLength: 40
+        role_id:
+          type: string
+          format: uuid
+          nullable: true
+        role_type:
+          type: string
+          default: ''
+        organization_id:
+          type: string
+          format: uuid
+          nullable: true
+        facility_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_active:
+          type: boolean
+          default: true
+      required:
+      - email
+      - first_name
+      - last_name
+      - password
+    UserManageList:
+      type: object
+      description: Serializer for administrative user directory with primary role
+        and facility.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        email:
+          type: string
+          format: email
+          title: Email address
+          maxLength: 254
+        first_name:
+          type: string
+          maxLength: 150
+        last_name:
+          type: string
+          maxLength: 150
+        phone_number:
+          type: string
+          maxLength: 40
+        job_title:
+          type: string
+          maxLength: 150
+        is_active:
+          type: boolean
+        is_staff:
+          type: boolean
+        is_superuser:
+          type: boolean
+          title: Superuser status
+          description: Designates that this user has all permissions without explicitly
+            assigning them.
+        date_joined:
+          type: string
+          format: date-time
+          readOnly: true
+        last_login:
+          type: string
+          format: date-time
+          nullable: true
+        primary_role:
+          type: string
+          readOnly: true
+        primary_facility:
+          type: string
+          readOnly: true
+        memberships:
+          type: string
+          readOnly: true
+      required:
+      - date_joined
+      - email
+      - first_name
+      - id
+      - last_name
+      - memberships
+      - primary_facility
+      - primary_role
     UserProfile:
       type: object
       properties:
@@ -6014,6 +10148,9 @@ components:
           type: string
           format: uuid
           readOnly: true
+        organization:
+          type: string
+          format: uuid
         name:
           type: string
           readOnly: true
@@ -6035,6 +10172,30 @@ components:
       - created_at
       - id
       - name
+      - vendor_code
+    VendorRequest:
+      type: object
+      properties:
+        organization:
+          type: string
+          format: uuid
+        vendor_code:
+          type: string
+          minLength: 1
+          description: e.g. VEND-RHIMAG-01
+          maxLength: 50
+        organization_name:
+          type: string
+          writeOnly: true
+          minLength: 1
+        organization_country:
+          type: string
+          writeOnly: true
+          minLength: 1
+          default: IN
+        iso_certified:
+          type: boolean
+      required:
       - vendor_code
     VerificationStatusEnum:
       enum:

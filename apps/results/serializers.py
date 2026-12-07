@@ -5,7 +5,8 @@ from .models import TestRun, Measurement, Result, ResultRevision, ResultVerifica
 class MeasurementSerializer(serializers.ModelSerializer):
     class Meta:
         model = Measurement
-        fields = ['id', 'parameter_name', 'raw_input_text', 'numeric_value', 'qualifier', 'unit', 'measured_at']
+        fields = ['id', 'test_run', 'parameter_name', 'raw_input_text', 'numeric_value', 'qualifier', 'unit', 'measured_at']
+        read_only_fields = ['id', 'numeric_value', 'qualifier', 'measured_at']
 
 
 class ResultSerializer(serializers.ModelSerializer):
@@ -19,9 +20,9 @@ class ResultSerializer(serializers.ModelSerializer):
             'id', 'test_run', 'specimen_code', 'test_method', 'method_code',
             'parameter_code', 'raw_input_text', 'numeric_value', 'qualifier',
             'unit', 'is_manual_entry', 'technician', 'technician_name',
-            'revision_number', 'verification_status', 'is_latest', 'recorded_at'
+            'revision_number', 'verification_status', 'is_latest', 'recorded_at',
         ]
-        read_only_fields = ['id', 'revision_number', 'verification_status', 'is_latest', 'recorded_at']
+        read_only_fields = ['id', 'technician', 'revision_number', 'verification_status', 'is_latest', 'recorded_at']
 
 
 class ResultVerificationSerializer(serializers.ModelSerializer):
@@ -45,8 +46,14 @@ class TestRunSerializer(serializers.ModelSerializer):
             'id', 'assignment', 'run_number', 'technician', 'technician_name',
             'instrument', 'instrument_name', 'started_at', 'completed_at',
             'status', 'ambient_temp_c', 'ambient_relative_humidity_pct',
-            'remarks', 'measurements', 'results'
+            'remarks', 'measurements', 'results',
         ]
+        read_only_fields = ['id', 'technician']
+
+
+class CalculateRunRequestSerializer(serializers.Serializer):
+    formula = serializers.ChoiceField(choices=['AP_BD', 'CCS', 'PLC', 'MOR'])
+    inputs = serializers.DictField()
 
 
 class RetestRequestSerializer(serializers.ModelSerializer):

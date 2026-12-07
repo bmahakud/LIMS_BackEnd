@@ -18,6 +18,12 @@ class Client(models.Model):
         return f"Client: {self.organization.name}"
 
 
+class VendorStatus(models.TextChoices):
+    PENDING_APPROVAL = 'PENDING_APPROVAL', 'Pending Admin Approval'
+    APPROVED = 'APPROVED', 'Danieli Corus Approved'
+    REJECTED = 'REJECTED', 'Rejected / Inactive'
+
+
 class Vendor(models.Model):
     """
     Refractory manufacturer or material supplier.
@@ -25,11 +31,17 @@ class Vendor(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     organization = models.OneToOneField(Organization, on_delete=models.CASCADE, related_name='vendor_profile')
     vendor_code = models.CharField(max_length=50, unique=True, help_text="e.g. VEND-RHIMAG-01")
+    status = models.CharField(max_length=30, choices=VendorStatus.choices, default=VendorStatus.APPROVED)
+    plant_location = models.CharField(max_length=255, blank=True)
+    contact_person = models.CharField(max_length=150, blank=True)
+    contact_email = models.EmailField(blank=True)
+    contact_phone = models.CharField(max_length=50, blank=True)
+    registration_notes = models.TextField(blank=True)
     iso_certified = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"Vendor: {self.organization.name} [{self.vendor_code}]"
+        return f"Vendor: {self.organization.name} [{self.vendor_code}] ({self.status})"
 
 
 class Project(models.Model):
@@ -57,6 +69,7 @@ class MaterialType(models.TextChoices):
     SHAPED_DENSE = 'SHAPED_DENSE', 'Dense Shaped Refractory Bricks'
     INSULATING_FIREBRICK = 'INSULATING_FIREBRICK', 'Insulating Firebricks (IFB)'
     UNSHAPED_CASTABLE = 'UNSHAPED_CASTABLE', 'Unshaped Monolithics & Castables'
+    MORTARS = 'MORTARS', 'Refractory Mortars & Jointing Mixes'
     CARBON_MICROPOROUS = 'CARBON_MICROPOROUS', 'Carbon & Microporous Blocks'
     SILICA_CHECKERS = 'SILICA_CHECKERS', 'Silica / Andalusite Stove Checkers'
 
@@ -66,8 +79,9 @@ class Material(models.Model):
     Catalogued refractory material grade / formula.
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    name = models.CharField(max_length=200, help_text="e.g. Mullite-Bonded Corundum Brick")
-    code = models.CharField(max_length=50, unique=True, help_text="e.g. MAT-MBC-01")
+    name = models.CharField(max_length=200, help_text="e.g. Silica SLC (BFS) or Mullite-Bonded Corundum Brick")
+    code = models.CharField(max_length=50, unique=True, help_text="e.g. MAT-SLC-01")
+    dc_code = models.CharField(max_length=80, blank=True, default='', help_text="Danieli Corus shape/product code, e.g. K (checker)")
     category = models.CharField(max_length=40, choices=MaterialType.choices)
     nominal_al2o3_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     nominal_sio2_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)

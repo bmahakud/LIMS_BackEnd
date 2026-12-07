@@ -122,9 +122,20 @@ class UserCreateSerializer(serializers.Serializer):
 
 
 class UserUpdateSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(required=False)
+
     class Meta:
         model = User
-        fields = ['first_name', 'last_name', 'job_title', 'phone_number', 'is_active']
+        fields = ['email', 'first_name', 'last_name', 'job_title', 'phone_number', 'is_active']
+
+    def validate_email(self, value):
+        normalized = value.strip().lower()
+        query = User.objects.filter(email=normalized)
+        if self.instance:
+            query = query.exclude(pk=self.instance.pk)
+        if query.exists():
+            raise serializers.ValidationError("A user with this email address already exists.")
+        return normalized
 
     def validate(self, attrs):
         disallowed = {'is_superuser', 'is_staff', 'groups', 'user_permissions', 'can_sign_certificates'}

@@ -23,9 +23,10 @@ def authorized_facility_ids(user):
 def role_in_facility(user, role_types, facility_id):
     if not facility_id or not user or not user.is_authenticated or not user.is_active:
         return False
-    from accounts.models import OrganizationMembership
+    from accounts.models import OrganizationMembership, RoleType
+    allowed_roles = set(role_types) | {RoleType.SUPER_ADMIN}
     return OrganizationMembership.objects.filter(
-        user=user, is_active=True, role__role_type__in=role_types,
+        user=user, is_active=True, role__role_type__in=allowed_roles,
         organization__is_active=True, facility__is_active=True,
         facility_id=facility_id,
         facility__organization_id__in=OrganizationMembership.objects.filter(

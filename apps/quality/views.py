@@ -1,15 +1,16 @@
+from rest_framework import viewsets, status
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError as DRFValidationError
+from rest_framework.response import Response
 from accounts.operational_access import ScopedOperationalMixin, role_in_facility
 from accounts.models import RoleType
-from rest_framework.exceptions import PermissionDenied
-from rest_framework import viewsets, permissions, status
-from rest_framework.decorators import action
-from rest_framework.response import Response
-from django.core.exceptions import ValidationError
+from audit.models import AuditEvent, AuditAction
+from results.models import Result
+from samples.models import Sample
+from test_catalogue.models import SpecificationLimit, SpecificationSet
 from .models import QAReview, Deviation, FinalDecision, FinalDecisionOutcome
 from .serializers import QAReviewSerializer, DeviationSerializer, FinalDecisionSerializer
 from .services import SpecificationService
-from results.models import Result
-from test_catalogue.models import SpecificationLimit
 
 
 class QAReviewViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
@@ -18,7 +19,11 @@ class QAReviewViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
     facility_lookup = "result__test_run__assignment__work_order__laboratory__facility_id"
     facility_attr = "result.test_run.assignment.work_order.laboratory.facility_id"
     final_sample_attr = "result.test_run.assignment.specimen.parent_sample"
-    write_roles = {"create": (RoleType.QA_REVIEWER,), "evaluate": (RoleType.QA_REVIEWER,)}
+    write_roles = {
+        "create": (RoleType.QA_REVIEWER,),
+        "evaluate": (RoleType.QA_REVIEWER,),
+        "evaluate_sample": (RoleType.QA_REVIEWER,),
+    }
     permission_classes = ScopedOperationalMixin.permission_classes
 
     @action(detail=False, methods=['post'], url_path='evaluate-result')
@@ -45,10 +50,28 @@ class QAReviewViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
             defaults={
                 'evaluation_status': eval_status,
                 'delta_from_limit': delta,
-                'evaluation_notes': notes
-            }
+                'evaluation_notes': notes,
+            },
         )
         return Response(QAReviewSerializer(review).data, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['post'], url_path='evaluate-sample')
+    def evaluate_sample(self, request):
+        sample_id = request.data.get('sample_id')
+        spec_set_id = request.data.get('specification_set_id')
+        try:
+            sample = Sample.objects.select_related('material_lot__material').get(id=sample_id)
+            spec_set = SpecificationSet.objects.get(id=spec_set_id)
+        except Exception:
+            return Response({"detail": "Sample or SpecificationSet not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if not role_in_facility(request.user, (RoleType.QA_REVIEWER,), sample.current_facility_id):
+            raise PermissionDenied("QA evaluation requires clearance in the sample's facility.")
+        if sample.status in ('REPORT_ISSUED', 'STORED'):
+            raise PermissionDenied("Issued or archived samples cannot be re-evaluated.")
+
+        reviews = SpecificationService.evaluate_sample(sample, spec_set)
+        return Response(QAReviewSerializer(reviews, many=True).data, status=status.HTTP_200_OK)
 
 
 class DeviationViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
@@ -57,12 +80,24 @@ class DeviationViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
     facility_lookup = "qa_review__result__test_run__assignment__work_order__laboratory__facility_id"
     facility_attr = "qa_review.result.test_run.assignment.work_order.laboratory.facility_id"
     final_sample_attr = "qa_review.result.test_run.assignment.specimen.parent_sample"
-    write_roles = {"create": (RoleType.QA_REVIEWER,), "update": (RoleType.QA_REVIEWER,), "partial_update": (RoleType.QA_REVIEWER,)}
+    write_roles = {
+        "create": (RoleType.QA_REVIEWER,),
+        "update": (RoleType.QA_REVIEWER,),
+        "partial_update": (RoleType.QA_REVIEWER,),
+    }
     permission_classes = ScopedOperationalMixin.permission_classes
 
     def perform_create(self, serializer):
         self.ensure_write_scope(serializer)
-        serializer.save(justified_by=self.request.user)
+        deviation = serializer.save(justified_by=self.request.user)
+        AuditEvent.objects.create(
+            actor=self.request.user,
+            action=AuditAction.DEVIATION,
+            entity_type='Deviation',
+            entity_id=str(deviation.id),
+            summary=f"Recorded {deviation.severity} deviation (acceptable={deviation.is_acceptable}).",
+            changes_json={'severity': deviation.severity, 'is_acceptable': deviation.is_acceptable},
+        )
 
 
 class FinalDecisionViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
@@ -71,13 +106,13 @@ class FinalDecisionViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
     facility_lookup = "sample__current_facility_id"
     facility_attr = "sample.current_facility_id"
     final_sample_attr = "sample"
-    write_roles = {"create": (RoleType.AUTHORIZED_APPROVER,)}
+    write_roles = {"create": (RoleType.QA_REVIEWER, RoleType.AUTHORIZED_APPROVER, RoleType.SUPER_ADMIN)}
     permission_classes = ScopedOperationalMixin.permission_classes
 
     def perform_create(self, serializer):
         self.ensure_write_scope(serializer)
-        # Strict permission: must have can_sign_certificates
-        sample_facility_id = serializer.validated_data['sample'].current_facility_id
+        sample = serializer.validated_data['sample']
+        sample_facility_id = sample.current_facility_id
         is_approver = role_in_facility(
             self.request.user, (RoleType.AUTHORIZED_APPROVER,), sample_facility_id
         ) and self.request.user.memberships.filter(
@@ -93,6 +128,14 @@ class FinalDecisionViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
 
         if outcome in [FinalDecisionOutcome.DEVIATION_ACCEPTABLE, FinalDecisionOutcome.DEVIATION_NOT_ACCEPTABLE]:
             if not notes or len(notes.strip()) < 10:
-                raise ValidationError("Mandatory technical justification required for deviations or rejections.")
+                raise DRFValidationError({"decision_notes": "Mandatory technical justification (min 10 chars) required for deviations or rejections."})
 
-        serializer.save(approver=self.request.user)
+        decision = serializer.save(approver=self.request.user)
+        AuditEvent.objects.create(
+            actor=self.request.user,
+            action=AuditAction.DECIDE,
+            entity_type='FinalDecision',
+            entity_id=str(decision.id),
+            summary=f"Recorded QA final decision '{decision.outcome}' for sample {sample.sample_code}.",
+            changes_json={'outcome': decision.outcome, 'decision_notes': decision.decision_notes},
+        )

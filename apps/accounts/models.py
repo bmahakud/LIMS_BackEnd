@@ -11,7 +11,7 @@ class CustomUserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra_fields):
         if not email:
             raise ValueError('Email address is mandatory')
-        email = self.normalize_email(email)
+        email = self.normalize_email(email).strip().lower()
         user = self.model(email=email, **extra_fields)
         if password:
             user.set_password(password)
@@ -133,6 +133,13 @@ class OrganizationMembership(models.Model):
 
     class Meta:
         unique_together = ('user', 'organization', 'facility', 'role')
+        constraints = [
+            models.UniqueConstraint(
+                fields=['user', 'organization', 'role'],
+                condition=models.Q(facility__isnull=True),
+                name='uniq_org_membership_null_facility',
+            ),
+        ]
         ordering = ['organization', 'user']
         verbose_name = 'Organization Membership'
         verbose_name_plural = 'Organization Memberships'

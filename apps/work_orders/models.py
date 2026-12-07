@@ -59,6 +59,9 @@ class TestAssignment(models.Model):
     test_temperature_c = models.PositiveIntegerField(null=True, blank=True, help_text="e.g. 1500°C for Creep / 1680°C for RUL")
     soaking_time_hours = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True, help_text="e.g. 50.0 hours for Creep")
     applied_load_mpa = models.DecimalField(max_digits=6, decimal_places=3, null=True, blank=True, help_text="e.g. 0.200 MPa for RUL/Creep")
+    tc_temperatures_c = models.JSONField(default=list, blank=True, help_text="Thermal Conductivity setpoints [T1, T2, T3, T4] in °C")
+    is_addon = models.BooleanField(default=False, help_text="True if manually added beyond predefined quality test suite")
+    addon_reason = models.TextField(blank=True)
     
     status = models.CharField(max_length=30, choices=AssignmentStatus.choices, default=AssignmentStatus.QUEUED)
     started_at = models.DateTimeField(null=True, blank=True)

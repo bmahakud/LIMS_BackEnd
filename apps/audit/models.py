@@ -6,10 +6,15 @@ from django.conf import settings
 class AuditAction(models.TextChoices):
     CREATE = 'CREATE', 'Created Entity'
     UPDATE = 'UPDATE', 'Updated Record'
+    RECEIPT = 'RECEIPT', 'Sample Receipt Recorded'
+    PREPARE = 'PREPARE', 'Specimens Prepared'
+    CHECKLIST = 'CHECKLIST', 'Updated R-01 Digital Checklist'
+    RECORD_RESULT = 'RECORD_RESULT', 'Recorded / Calculated Result'
     VERIFY = 'VERIFY', 'Verified Results'
+    DEVIATION = 'DEVIATION', 'Recorded Deviation'
     DECIDE = 'DECIDE', 'Final QA Decision'
-    ISSUE_REPORT = 'ISSUE_REPORT', 'Issued Consolidated Report'
-    RETEST = 'RETEST', 'Requested Retest'
+    ISSUE_REPORT = 'ISSUE_REPORT', 'Issued Laboratory / Consolidated Report'
+    RETEST = 'RETEST', 'Requested / Spawned Retest'
 
 
 class AuditEvent(models.Model):

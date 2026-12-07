@@ -16,28 +16,32 @@ class TestAssignmentSerializer(serializers.ModelSerializer):
             'test_method', 'standard_code', 'test_name',
             'instrument', 'instrument_name', 'assigned_technician',
             'technician_name', 'test_temperature_c', 'soaking_time_hours',
-            'applied_load_mpa', 'status', 'started_at', 'completed_at'
+            'applied_load_mpa', 'tc_temperatures_c', 'is_addon', 'addon_reason',
+            'status', 'started_at', 'completed_at',
         ]
 
 
 class WorkOrderSerializer(serializers.ModelSerializer):
     laboratory_name = serializers.CharField(source='laboratory.name', read_only=True)
+    laboratory_code = serializers.CharField(source='laboratory.code', read_only=True)
     created_by_name = serializers.CharField(source='created_by.get_full_name', read_only=True)
     assignments = TestAssignmentSerializer(many=True, read_only=True)
 
     class Meta:
         model = WorkOrder
         fields = [
-            'id', 'order_number', 'laboratory', 'laboratory_name',
+            'id', 'order_number', 'laboratory', 'laboratory_name', 'laboratory_code',
             'created_by', 'created_by_name', 'status', 'priority',
-            'target_completion_date', 'assignments', 'created_at', 'updated_at'
+            'target_completion_date', 'assignments', 'created_at', 'updated_at',
         ]
 
 
 class WorkOrderCreateSerializer(serializers.ModelSerializer):
+    assigned_technician = serializers.UUIDField(required=False, allow_null=True, write_only=True)
+
     class Meta:
         model = WorkOrder
         fields = [
             'id', 'order_number', 'laboratory', 'priority',
-            'target_completion_date'
+            'target_completion_date', 'assigned_technician',
         ]
