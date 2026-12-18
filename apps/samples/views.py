@@ -6,6 +6,7 @@ from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 from accounts.operational_access import ScopedOperationalMixin
+from accounts.mobile_auth import MobileBearerAuthenticationMixin
 from accounts.models import RoleType
 from audit.models import AuditEvent, AuditAction
 from .models import Sample, Specimen, SamplePhoto, SampleTestChecklist, SampleStatus
@@ -18,7 +19,7 @@ from .serializers import (
 from .services import SampleLifecycleService
 
 
-class SampleViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
+class SampleViewSet(MobileBearerAuthenticationMixin, ScopedOperationalMixin, viewsets.ModelViewSet):
     queryset = Sample.objects.select_related(
         'material_lot__material', 'material_lot__project',
         'material_lot__vendor__organization', 'current_facility',
@@ -152,6 +153,31 @@ class SampleViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
         qs = self.get_queryset().filter(status__in=[SampleStatus.REGISTERED, SampleStatus.DISPATCHED])
         return Response(SampleSerializer(qs, many=True).data, status=status.HTTP_200_OK)
 
+    @action(detail=True, methods=['get'], url_path='lab-reports')
+    def lab_reports(self, request, pk=None):
+        """
+        Phase 2: per-laboratory reports for this sample, auto-merged into one
+        Consolidated Sample Report (read-only, built from recorded results).
+        """
+        from reports.lab_breakdown import build_lab_breakdown
+        sample = self.get_object()
+        return Response(build_lab_breakdown(sample), status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'], url_path='lab-reports/pdf')
+    def lab_reports_pdf(self, request, pk=None):
+        """
+        PDF of one laboratory's report (?laboratory=<id>) or, without the parameter,
+        the Consolidated Sample Report.
+        """
+        from reports.lab_breakdown import build_lab_breakdown, render_breakdown_pdf
+        sample = self.get_object()
+        lab_id = request.query_params.get('laboratory') or None
+        pdf = render_breakdown_pdf(build_lab_breakdown(sample), laboratory_id=lab_id)
+        suffix = f"LAB-{lab_id[:8]}" if lab_id else 'CONSOLIDATED'
+        response = HttpResponse(pdf, content_type='application/pdf')
+        response['Content-Disposition'] = f'inline; filename="{sample.sample_code}_{suffix}.pdf"'
+        return response
+
     @action(detail=True, methods=['get'], url_path='qr-label')
     def qr_label(self, request, pk=None):
         """
@@ -190,7 +216,12 @@ class SampleViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
             entity_type='SampleTestChecklist',
             entity_id=str(saved.id),
             summary=f"Saved R-01 digital checklist for {sample.sample_code} ({len(saved.tests_selected)} tests).",
-            changes_json={'tests_selected': saved.tests_selected},
+            changes_json={
+                'tests_selected': saved.tests_selected,
+                'preset_key': saved.preset_key,
+                'additional_tests': saved.additional_tests,
+                'additional_tests_reason': saved.additional_tests_reason,
+            },
         )
         return Response(
             SampleTestChecklistSerializer(saved).data,

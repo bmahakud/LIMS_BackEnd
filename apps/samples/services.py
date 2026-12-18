@@ -68,7 +68,22 @@ class SampleLifecycleService:
         )
 
         sample.status = SampleStatus.HELD_DAMAGED if is_damaged else SampleStatus.RECEIVED
-        sample.save(update_fields=['status', 'updated_at'])
+        update_fields = ['status', 'updated_at']
+        if not sample.crc_code:
+            # Vendor-dispatched samples arrive without a blind CRC lab code; assign it at intake.
+            from .codes import next_crc_code
+            sample.crc_code = next_crc_code()
+            update_fields.append('crc_code')
+        sample.save(update_fields=update_fields)
+
+        from projects.vendor_notify import notify_vendor
+        notify_vendor(
+            sample=sample,
+            title=(f"Sample held at intake: {sample.sample_code}" if is_damaged
+                   else f"Sample received at lab: {sample.sample_code}"),
+            message=("The crate arrived damaged and is on hold. Danieli Corus will contact you."
+                     if is_damaged else "Your sample has been received and inspected at the Danieli Corus laboratory."),
+        )
 
         AuditEvent.objects.create(
             actor=user,

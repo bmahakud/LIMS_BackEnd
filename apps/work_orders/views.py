@@ -1,3 +1,4 @@
+from rest_framework import serializers as drf_serializers
 from django.utils import timezone
 from rest_framework import viewsets, filters, status
 from rest_framework.decorators import action
@@ -183,9 +184,23 @@ class WorkOrderViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         self.ensure_write_scope(serializer)
         explicit_tech_id = serializer.validated_data.pop('assigned_technician', None)
-        work_order = serializer.save(created_by=self.request.user)
+        sample_id = serializer.validated_data.pop('sample', None)
 
-        from samples.models import Specimen
+        from samples.models import Specimen, Sample
+
+        chosen_sample = None
+        if sample_id:
+            laboratory = serializer.validated_data.get('laboratory')
+            chosen_sample = Sample.objects.filter(
+                id=sample_id,
+                current_facility_id__in=authorized_facility_ids(self.request.user),
+            ).first()
+            if not chosen_sample:
+                raise drf_serializers.ValidationError({'sample': 'Sample not found in your authorized facility.'})
+            if laboratory and chosen_sample.current_facility_id != laboratory.facility_id:
+                raise drf_serializers.ValidationError({'sample': 'This sample is not at the selected laboratory\'s facility.'})
+
+        work_order = serializer.save(created_by=self.request.user)
 
         cfg = LAB_TEST_ROUTING.get(work_order.laboratory.code, {})
         assigned_tech = self._resolve_technician(
@@ -193,9 +208,16 @@ class WorkOrderViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
             cfg.get('area_code'),
             explicit_tech_id,
         )
-        prepared_specimens = Specimen.objects.filter(
-            parent_sample__current_facility=work_order.laboratory.facility
-        ).select_related('parent_sample__test_checklist').exclude(status='TESTED')[:6]
+        if chosen_sample is not None:
+            # Only the chosen sample's specimens (never another sample's).
+            prepared_specimens = Specimen.objects.filter(
+                parent_sample=chosen_sample
+            ).select_related('parent_sample__test_checklist').exclude(status='TESTED')
+        else:
+            # Older behaviour, kept for API clients that don't send a sample.
+            prepared_specimens = Specimen.objects.filter(
+                parent_sample__current_facility=work_order.laboratory.facility
+            ).select_related('parent_sample__test_checklist').exclude(status='TESTED')[:6]
 
         created_count = self._dispatch_specimens_to_work_order(work_order, prepared_specimens, assigned_tech)
         self._notify_department_technicians(work_order, assigned_tech, created_count, cfg.get('area_code'))
@@ -316,6 +338,11 @@ class TestAssignmentViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
     permission_classes = ScopedOperationalMixin.permission_classes
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['specimen__specimen_code', 'test_method__standard_code', 'work_order__order_number']
+
+    def get_queryset(self):
+        from .list_filters import apply_job_filters
+        queryset = super().get_queryset().select_related('work_order__laboratory', 'specimen__parent_sample')
+        return apply_job_filters(queryset, self.request)
 
     @staticmethod
     def _validate_instrument_calibration(instrument):

@@ -109,8 +109,18 @@ def test_mobile_scan_and_pending_intakes_api(phase2_test_env):
     Shop-floor barcode/QR scan returns complete inspection context and permitted actions.
     """
     env = phase2_test_env
+    login_client = APIClient(enforce_csrf_checks=True)
+    csrf = login_client.get('/api/v1/auth/csrf/')
+    login = login_client.post(
+        '/api/v1/auth/login/',
+        {'email': env['clerk'].email, 'password': 'StrongPassword123!'},
+        HTTP_X_CSRFTOKEN=csrf.data['csrfToken'],
+        HTTP_X_LIMS_CLIENT='mobile',
+    )
+    assert login.status_code == status.HTTP_200_OK
+
     client = APIClient()
-    client.force_authenticate(user=env['clerk'])
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.data['mobile_access_token']}")
 
     # Create registered sample
     sample = Sample.objects.create(

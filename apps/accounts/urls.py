@@ -2,6 +2,7 @@ from django.urls import path
 from .views import (
     LoginView,
     LogoutView,
+    MobileLogoutView,
     CurrentUserView,
     CSRFTokenView,
     UserManagementListView,
@@ -24,6 +25,7 @@ urlpatterns = [
     # Session Authentication & Clearance
     path('login/', LoginView.as_view(), name='auth-login'),
     path('logout/', LogoutView.as_view(), name='auth-logout'),
+    path('mobile-logout/', MobileLogoutView.as_view(), name='auth-mobile-logout'),
     path('me/', CurrentUserView.as_view(), name='auth-me'),
     path('me/scope/', CurrentUserPermittedScopeView.as_view(), name='auth-me-scope'),
     path('csrf/', CSRFTokenView.as_view(), name='auth-csrf'),

@@ -127,12 +127,72 @@ class ReportingService:
         if sample_results.filter(technician_id=approver.id).exists() and not approver.is_superuser:
             raise ValidationError('The recording technician cannot approve their own scientific results.')
 
+        # The chosen DC Specification Set must actually hold limits for this sample's
+        # material. Otherwise nothing is compared and an out-of-spec sample could be
+        # certified against the wrong rulebook (e.g. an HA-70 sample against Silica).
+        if specification_set is not None and not any(
+            SpecificationService.find_matching_limit(res, specification_set, sample)
+            for res in sample_results
+        ):
+            material = getattr(getattr(sample.material_lot, 'material', None), 'name', '') or 'this sample'
+            raise ValidationError(
+                f"Specification set {specification_set.code} has no limits for {material}, so no "
+                "result could be checked. Choose the DC Specification Set for this sample's material."
+            )
+
+        # Values outside their DC limit (meeting of 2026-11-30, "workflow handling for quality
+        # deviations"):
+        # - "According to Specification" is refused; "Deviation Acceptable" or "Not Approved" is needed.
+        # - Each such value must first be handled with "Resolve Deviation" on the QA page, so it has
+        #   its own logged deviation comment and decision before the report is released.
+        # Checked from the results themselves, so it holds even if QA never pressed "Evaluate DC Specs".
+        if specification_set is not None:
+            from quality.models import QAReview, SpecificationEvaluationStatus
+            out_of_spec = []
+            for res in sample_results:
+                limit = SpecificationService.find_matching_limit(res, specification_set, sample)
+                if not limit:
+                    continue
+                status, _, _ = SpecificationService.evaluate_result(res, limit)
+                if status in (SpecificationEvaluationStatus.DEVIATION, SpecificationEvaluationStatus.FAIL):
+                    out_of_spec.append(res)
+
+            def _names(items):
+                labels = [f"{r.parameter_code} {r.raw_input_text}" for r in items]
+                return ", ".join(labels[:6]) + (" …" if len(labels) > 6 else "")
+
+            if out_of_spec and outcome == FinalDecisionOutcome.ACCORDING_TO_SPEC:
+                raise ValidationError(
+                    "Cannot approve as 'According to Specification': outside DC limits: "
+                    + _names(out_of_spec)
+                    + ". Choose 'Deviation Acceptable' or 'Not Approved' with a justification."
+                )
+            unresolved = [
+                r for r in out_of_spec
+                if not QAReview.objects.filter(
+                    result=r,
+                    specification_limit__specification_set=specification_set,
+                    deviation__isnull=False,
+                ).exists()
+            ]
+            if unresolved:
+                raise ValidationError(
+                    "Deviation not resolved for: " + _names(unresolved)
+                    + ". Click Evaluate DC Specs, then Resolve Deviation to log a comment and decision"
+                    " (re-test, accept or reject) before releasing the report."
+                )
+
         sample = Sample.objects.select_for_update().select_related(
             'material_lot__material', 'material_lot__project__client__organization',
             'material_lot__vendor__organization',
         ).get(id=sample.id)
         if LaboratoryReport.objects.filter(sample=sample, status=ReportStatus.ISSUED).exists():
             raise ValidationError('An issued report is immutable; use the controlled revision process.')
+        if LaboratoryReport.objects.filter(sample=sample, status=ReportStatus.WITHDRAWN).exists():
+            raise ValidationError(
+                'The certificate for this sample was withdrawn. Issue the corrected certificate on a linked '
+                'retest of this sample (Sample page → Initiate Linked Retest).'
+            )
 
         final_decision, _ = FinalDecision.objects.update_or_create(
             sample=sample,
@@ -209,7 +269,64 @@ class ReportingService:
             summary=f"Issued Inspection Certificate {report_number} with verdict {outcome}.",
             changes_json={'report_number': report_number, 'outcome': outcome, 'sha256_hash': sha256},
         )
+        from projects.vendor_notify import notify_vendor
+        notify_vendor(
+            sample=sample,
+            title=f"Certificate released: {sample.sample_code}",
+            message=f"Certificate {report_number} has been issued ({final_decision.get_outcome_display()}). "
+                    "You can download it from your shipments list.",
+        )
         return lab_report
+
+    @classmethod
+    @transaction.atomic
+    def withdraw_laboratory_report(cls, report: LaboratoryReport, user, reason: str) -> LaboratoryReport:
+        """Marks an issued certificate as withdrawn. The sealed snapshot is kept unchanged for the audit trail."""
+        report = LaboratoryReport.objects.select_for_update().select_related('sample').get(id=report.id)
+        if report.status != ReportStatus.ISSUED:
+            raise ValidationError(f"Only an issued certificate can be withdrawn (this one is {report.status}).")
+        reason = (reason or '').strip()
+        if len(reason) < 10:
+            raise ValidationError("Give a reason of at least 10 characters for withdrawing the certificate.")
+        allowed = [RoleType.AUTHORIZED_APPROVER, RoleType.QA_REVIEWER]
+        if not (getattr(user, 'is_superuser', False)
+                or role_in_facility(user, allowed, report.sample.current_facility_id)):
+            raise ValidationError("Only QA, an Authorized Approver or the Super Admin can withdraw a certificate.")
+
+        report.status = ReportStatus.WITHDRAWN
+        report.withdrawn_by = user
+        report.withdrawn_at = timezone.now()
+        report.withdrawal_reason = reason
+        report.save(update_fields=['status', 'withdrawn_by', 'withdrawn_at', 'withdrawal_reason'])
+
+        AuditEvent.objects.create(
+            actor=user,
+            action=AuditAction.ISSUE_REPORT,
+            entity_type='LaboratoryReport',
+            entity_id=str(report.id),
+            summary=f"Withdrew certificate {report.report_number}: {reason}",
+            changes_json={'report_number': report.report_number, 'status': 'WITHDRAWN', 'reason': reason},
+        )
+
+        from communications.services import NotificationService
+        from communications.models import NotificationEventType
+        for role in (RoleType.QA_REVIEWER, RoleType.AUTHORIZED_APPROVER):
+            NotificationService.notify_role(
+                role,
+                title=f"Certificate withdrawn: {report.report_number}",
+                message=f"{report.sample.sample_code}: {reason}",
+                event_type=NotificationEventType.CERTIFICATE_WITHDRAWN,
+                facility_id=report.sample.current_facility_id,
+                sample=report.sample,
+            )
+        from projects.vendor_notify import notify_vendor
+        notify_vendor(
+            sample=report.sample,
+            title=f"Certificate withdrawn: {report.sample.sample_code}",
+            message=f"Certificate {report.report_number} has been withdrawn by Danieli Corus and is no longer valid. "
+                    f"Reason: {reason}",
+        )
+        return report
 
     @classmethod
     @transaction.atomic

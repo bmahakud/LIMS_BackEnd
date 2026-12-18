@@ -5,8 +5,15 @@ from .models import TestRun, Measurement, Result, ResultRevision, ResultVerifica
 class MeasurementSerializer(serializers.ModelSerializer):
     class Meta:
         model = Measurement
-        fields = ['id', 'test_run', 'parameter_name', 'raw_input_text', 'numeric_value', 'qualifier', 'unit', 'measured_at']
-        read_only_fields = ['id', 'numeric_value', 'qualifier', 'measured_at']
+        fields = ['id', 'test_run', 'parameter_name', 'raw_input_text', 'numeric_value', 'qualifier', 'unit', 'measured_at',
+                  'source']
+        read_only_fields = ['id', 'numeric_value', 'qualifier', 'measured_at', 'source']
+
+    # Which machine or method the reading came from (e.g. CALIPER, CCS_MACHINE); blank when typed.
+    source = serializers.SerializerMethodField()
+
+    def get_source(self, obj):
+        return (obj.instrument_raw_payload or {}).get('source', '')
 
 
 class ResultSerializer(serializers.ModelSerializer):
@@ -48,11 +55,14 @@ class TestRunSerializer(serializers.ModelSerializer):
             'status', 'ambient_temp_c', 'ambient_relative_humidity_pct',
             'remarks', 'measurements', 'results',
         ]
-        read_only_fields = ['id', 'technician']
+        # run_number is assigned by the server (next number for the assignment), so a job can be re-run.
+        read_only_fields = ['id', 'technician', 'run_number']
+        # The (assignment, run_number) pair stays unique in the database; the server picks the number.
+        validators = []
 
 
 class CalculateRunRequestSerializer(serializers.Serializer):
-    formula = serializers.ChoiceField(choices=['AP_BD', 'CCS', 'PLC', 'MOR'])
+    formula = serializers.ChoiceField(choices=['AP_BD', 'CCS', 'PLC', 'MOR', 'SIEVE', 'WET_CHEM'])
     inputs = serializers.DictField()
 
 

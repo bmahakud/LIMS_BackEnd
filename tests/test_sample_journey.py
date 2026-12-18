@@ -223,3 +223,30 @@ def test_work_order_and_test_assignment(setup_lab_infrastructure):
     assert assignment.id is not None
     assert assignment.test_temperature_c == 1680
     assert assignment.work_order.order_number == 'WO-2026-001'
+
+
+@pytest.mark.django_db
+def test_receipt_assigns_crc_code_when_missing_and_keeps_existing(setup_lab_infrastructure):
+    infra = setup_lab_infrastructure
+    dispatched = Sample.objects.create(
+        sample_code='DC-SMP-2026-0091', material_lot=infra['lot'], current_facility=infra['facility'],
+        quantity_bricks=5, sampling_date='2026-01-20', sampled_by='Vendor', status=SampleStatus.DISPATCHED,
+    )
+    SampleLifecycleService.record_receipt(
+        sample=dispatched, user=infra['user'], packaging_condition=PackagingCondition.INTACT,
+        moisture_barrier_intact=True, heat_numbers_verified=True,
+    )
+    dispatched.refresh_from_db()
+    assert dispatched.crc_code and dispatched.crc_code.isdigit()
+
+    registered = Sample.objects.create(
+        sample_code='DC-SMP-2026-0092', crc_code='99001', material_lot=infra['lot'],
+        current_facility=infra['facility'], quantity_bricks=5, sampling_date='2026-01-20', sampled_by='DC',
+    )
+    SampleLifecycleService.record_receipt(
+        sample=registered, user=infra['user'], packaging_condition=PackagingCondition.INTACT,
+        moisture_barrier_intact=True, heat_numbers_verified=True,
+    )
+    registered.refresh_from_db()
+    assert registered.crc_code == '99001'
+    assert dispatched.crc_code != registered.crc_code

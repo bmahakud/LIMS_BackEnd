@@ -38,6 +38,7 @@ class WorkOrder(models.Model):
 class AssignmentStatus(models.TextChoices):
     QUEUED = 'QUEUED', 'Queued for Bench'
     RUNNING = 'RUNNING', 'Running Test Cycle'
+    COMPLETED = 'COMPLETED', 'Completed: Results Recorded'
     PASSED = 'PASSED', 'Completed: Meets DC-SPEC'
     DEVIATION = 'DEVIATION', 'Completed: Technical Deviation'
     FAILED = 'FAILED', 'Completed: Rejection'

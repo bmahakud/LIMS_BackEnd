@@ -92,6 +92,11 @@ class SampleTestChecklist(models.Model):
         help_text="Selected chemical elements e.g. ['Al2O3', 'SiO2', 'Fe2O3', 'TiO2', 'K2O', 'Na2O', 'CaO', 'MgO', 'P2O5']",
     )
     other_tests_description = models.TextField(blank=True)
+    # Phase 2 predefined test mapping: which standard set was applied, which tests were
+    # added on top of it, and the mandatory reason for those manual add-ons.
+    preset_key = models.CharField(max_length=60, blank=True, default='', help_text="Predefined test set applied, e.g. DENSE_SILICA")
+    additional_tests = models.JSONField(default=list, blank=True, help_text="Tests manually added beyond the predefined set")
+    additional_tests_reason = models.TextField(blank=True, default='', help_text="Reason for the manual add-on tests")
     testing_standards_followed = models.TextField(blank=True, default='DC Procedure R-01 / ISO Standards')
     remarks = models.TextField(blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='created_checklists')

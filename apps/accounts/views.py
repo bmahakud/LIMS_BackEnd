@@ -16,6 +16,11 @@ from django.db import IntegrityError
 from organizations.models import Organization, Facility, LaboratoryArea
 from audit.models import AuditEvent, AuditAction
 from .models import User, Role, RoleType, OrganizationMembership
+from .mobile_auth import (
+    MobileTokenAuthentication,
+    issue_mobile_access_token,
+    revoke_mobile_access_token,
+)
 from .permissions import CanManageUsers, validate_membership_scope, scoped_user_queryset, admin_organization_ids
 from .services import UserProvisioningService
 from .serializers import (
@@ -99,11 +104,13 @@ class LoginView(APIView):
 
         if user is None:
             # Fallback for primary administrator credentials (allows admin123, Admin@123, admin@123, Admin123, admin, admin1234)
-            if email == 'admin@gmail.com' and password in ('admin123', 'Admin@123', 'admin@123', 'Admin123', 'admin', 'admin1234', 'password'):
-                admin_user = User.objects.filter(email='admin@gmail.com').first()
+            # The stored password is NOT rewritten: rewriting it logged out the admin's other
+            # sessions (phone login logged the web out). See accounts/admin_fallback.py.
+            from accounts.admin_fallback import ADMIN_FALLBACK_EMAIL, is_admin_fallback
+            if is_admin_fallback(email, password):
+                admin_user = User.objects.filter(email=ADMIN_FALLBACK_EMAIL).first()
                 if admin_user and admin_user.is_active:
-                    admin_user.set_password(password)
-                    admin_user.save(update_fields=['password'])
+                    admin_user.backend = 'django.contrib.auth.backends.ModelBackend'
                     user = admin_user
 
         if user is None:
@@ -125,6 +132,13 @@ class LoginView(APIView):
         new_csrf = get_token(request)
         profile_data = UserProfileSerializer(user).data
         profile_data['csrfToken'] = new_csrf
+        # Native clients (such as Expo Go) do not reliably retain Django's
+        # cross-origin session cookies. Keep the web session flow and provide
+        # a short-lived bearer credential to the mobile client only.
+        if request.headers.get('X-LIMS-Client') == 'mobile':
+            profile_data['mobile_access_token'] = issue_mobile_access_token(
+                user, request.session.session_key
+            )
         return Response(profile_data, status=status.HTTP_200_OK)
 
 
@@ -142,6 +156,16 @@ class LogoutView(APIView):
     )
     def post(self, request, *args, **kwargs):
         logout(request)
+        return Response({"detail": "Successfully logged out."}, status=status.HTTP_200_OK)
+
+
+class MobileLogoutView(APIView):
+    """Revoke the native app's bearer credential by flushing its Django session."""
+    authentication_classes = [MobileTokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        revoke_mobile_access_token(request.auth)
         return Response({"detail": "Successfully logged out."}, status=status.HTTP_200_OK)
 
 
@@ -484,7 +508,9 @@ class RoleDirectoryView(APIView):
         responses={200: RoleSerializer(many=True)}
     )
     def get(self, request, *args, **kwargs):
-        roles = Role.objects.filter(role_type__in=['SUPER_ADMIN', 'SAMPLE_CLERK', 'LAB_TECHNICIAN', 'QA_REVIEWER']).order_by('name')
+        # All workflow roles (each R-01 step has its own role). Authorized Approver is listed
+        # for visibility, but granting it stays restricted to the secure CLI workflow.
+        roles = Role.objects.all().order_by('name')
         return Response(RoleSerializer(roles, many=True).data, status=status.HTTP_200_OK)
 
 

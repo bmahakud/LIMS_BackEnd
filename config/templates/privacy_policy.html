@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy | DC Refractory LIMS</title>
+<style>
+body{margin:0;background:#F8FAFC;color:#1E293B;font:16px/1.6 system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:28px;line-height:1.25;color:#0F172A;margin:0 0 4px}
+h2{font-size:19px;color:#0F172A;margin:32px 0 8px}
+li{margin:6px 0}a{color:#B4441F}.date{color:#64748B;margin:0}
+</style>
+</head>
+<body><main>
+<h1>Privacy Policy: DC Refractory LIMS</h1>
+<p class="date">Last updated: 17 December 2026</p>
+<p>DC Refractory LIMS is a work app for authorised laboratory staff. {{ operator }} operates it to track refractory samples and their tests. Accounts are created by a laboratory administrator; there is no public sign-up in the app.</p>
+
+<h2>What we collect</h2>
+<ul>
+<li><strong>Account details:</strong> name, work email, role, and phone number or job title if the administrator entered them. Passwords are stored only in hashed form.</li>
+<li><strong>Work records:</strong> samples you look up or receive, the receipt checks and remarks you enter, and a record of who did what and when.</li>
+<li><strong>Photos:</strong> only the sample photos you take in the app. The app does not read your photo gallery.</li>
+<li><strong>Notification token:</strong> if you allow notifications, an identifier that lets us send laboratory alerts to your phone.</li>
+</ul>
+<p>The camera is used only to scan sample codes and take sample photos. The app does not collect your location, contacts or microphone audio, and it contains no advertising or analytics trackers.</p>
+
+<h2>How we use it</h2>
+<p>To sign you in, run the laboratory workflow, keep a traceable quality record, and send you work alerts.</p>
+
+<h2>Who receives it</h2>
+<p>We do not sell personal data. Information is visible to authorised LIMS users according to their role. Alerts are delivered through Expo and Google Firebase Cloud Messaging, which process the notification token and the alert text.</p>
+
+<h2>On your phone</h2>
+<p>Your sign-in session, and any scans or photos waiting to be sent, are kept in the app's private storage. Waiting items are removed once sent or discarded. Signing out ends the session and stops alerts to that phone. Uninstalling the app removes its data from the phone.</p>
+
+<h2>Security</h2>
+<p>The published app communicates with the LIMS server over an encrypted (HTTPS) connection, and access is limited by role.</p>
+
+<h2>How long we keep it, and deletion</h2>
+<p>Laboratory records are kept for as long as quality and traceability obligations require. You can ask for your account to be closed and your personal details corrected or deleted. Records needed for those obligations may have to be kept.</p>
+
+<h2>Contact</h2>
+<p>{% if contact_email %}Write to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.{% else %}Contact your laboratory's LIMS administrator.{% endif %}</p>
+</main></body></html>

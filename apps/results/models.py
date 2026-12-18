@@ -58,6 +58,8 @@ class Measurement(models.Model):
     qualifier = models.CharField(max_length=10, choices=ComparisonQualifier.choices, default=ComparisonQualifier.NONE)
     unit = models.CharField(max_length=30)
     measured_at = models.DateTimeField(auto_now_add=True)
+    # What the machine sent, kept for traceability (e.g. the CCS stress-strain curve, or the source adapter).
+    instrument_raw_payload = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return f"{self.parameter_name}: {self.raw_input_text} {self.unit}"

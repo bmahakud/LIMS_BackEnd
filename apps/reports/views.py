@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from .esignature import ESignatureError, check_signature, record_signature
 from django.http import HttpResponse
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
@@ -22,7 +23,10 @@ class LaboratoryReportViewSet(ScopedOperationalMixin, viewsets.ReadOnlyModelView
     serializer_class = LaboratoryReportSerializer
     facility_lookup = "sample__current_facility_id"
     facility_attr = "sample.current_facility_id"
-    write_roles = {"issue_report": (RoleType.QA_REVIEWER, RoleType.AUTHORIZED_APPROVER, RoleType.SUPER_ADMIN)}
+    write_roles = {
+        "issue_report": (RoleType.QA_REVIEWER, RoleType.AUTHORIZED_APPROVER, RoleType.SUPER_ADMIN),
+        "withdraw": (RoleType.QA_REVIEWER, RoleType.AUTHORIZED_APPROVER, RoleType.SUPER_ADMIN),
+    }
     permission_classes = ScopedOperationalMixin.permission_classes
 
     @action(detail=False, methods=['post'], url_path='issue')
@@ -39,6 +43,11 @@ class LaboratoryReportViewSet(ScopedOperationalMixin, viewsets.ReadOnlyModelView
             return Response({"detail": "Sample or SpecificationSet not found."}, status=status.HTTP_404_NOT_FOUND)
 
         try:
+            signed = check_signature(request)
+        except ESignatureError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
             report = ReportingService.issue_laboratory_report(
                 sample=sample,
                 approver=request.user,
@@ -46,9 +55,40 @@ class LaboratoryReportViewSet(ScopedOperationalMixin, viewsets.ReadOnlyModelView
                 decision_notes=data['decision_notes'],
                 specification_set=spec_set,
             )
+            if signed:
+                record_signature(
+                    request,
+                    meaning=f"Final decision {data['outcome']} — issue of report {report.report_number}",
+                    entity_type='LaboratoryReport', entity_id=report.id,
+                    summary=f"{data['outcome']} for {sample.sample_code} ({report.report_number})",
+                )
             return Response(LaboratoryReportSerializer(report).data, status=status.HTTP_201_CREATED)
         except ValidationError as e:
             return Response({"detail": str(e.message if hasattr(e, 'message') else e)}, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=True, methods=['post'], url_path='withdraw')
+    def withdraw(self, request, pk=None):
+        """Withdraw an issued certificate (reason + e-signature). The sealed record is kept for audit."""
+        report = self.get_object()
+        if not request.data.get('signature_password'):
+            return Response({"detail": "E-signature required: re-enter your password to withdraw the certificate."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            check_signature(request)
+        except ESignatureError as e:
+            return Response({"detail": str(e).replace('Nothing was issued.', 'Nothing was changed.')},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            report = ReportingService.withdraw_laboratory_report(report, request.user, request.data.get('reason', ''))
+        except ValidationError as e:
+            return Response({"detail": str(e.message if hasattr(e, 'message') else e)}, status=status.HTTP_400_BAD_REQUEST)
+        record_signature(
+            request,
+            meaning=f"Withdrawal of certificate {report.report_number}",
+            entity_type='LaboratoryReport', entity_id=report.id,
+            summary=f"Withdrew {report.report_number}: {report.withdrawal_reason}",
+        )
+        return Response(LaboratoryReportSerializer(report).data)
 
     @action(detail=True, methods=['get'], url_path='pdf')
     def download_pdf(self, request, pk=None):
@@ -96,6 +136,11 @@ class ConsolidatedReportViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({"detail": "One or more requested samples were not found."}, status=status.HTTP_404_NOT_FOUND)
 
         try:
+            signed = check_signature(request)
+        except ESignatureError as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
             crc = ReportingService.issue_consolidated_crc_report(
                 project=project,
                 samples=samples,
@@ -105,6 +150,13 @@ class ConsolidatedReportViewSet(viewsets.ReadOnlyModelViewSet):
                 decision_notes=data['decision_notes'],
                 title=data['title'],
             )
+            if signed:
+                record_signature(
+                    request,
+                    meaning=f"Final decision {data['outcome']} — issue of consolidated CRC {crc.crc_number}",
+                    entity_type='ConsolidatedReport', entity_id=crc.id,
+                    summary=f"{data['outcome']} for {len(samples)} sample(s) ({crc.crc_number})",
+                )
             return Response(ConsolidatedReportSerializer(crc).data, status=status.HTTP_201_CREATED)
         except ValidationError as e:
             return Response({"detail": str(e.message if hasattr(e, 'message') else e)}, status=status.HTTP_400_BAD_REQUEST)

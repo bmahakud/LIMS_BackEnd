@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.throttling import AnonRateThrottle
 from drf_spectacular.utils import extend_schema
+from accounts.mobile_auth import MobileBearerAuthenticationMixin
 from .models import Inquiry, Notification, DevicePushToken
 from .serializers import InquiryCreateSerializer, NotificationSerializer, DevicePushTokenSerializer
 
@@ -53,7 +54,7 @@ class PublicInquiryView(APIView):
         )
 
 
-class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
+class NotificationViewSet(MobileBearerAuthenticationMixin, viewsets.ReadOnlyModelViewSet):
     """
     API endpoint for viewing and managing event-driven notifications.
     Staff receive alerts on test completions, QA approvals, and instrument calibrations.
@@ -64,6 +65,9 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
     ordering = ['-created_at']
 
     def get_queryset(self):
+        # Web bell and phone app ask for alerts every 20 s: a good moment to send due timer alerts.
+        from laboratory.timers import fire_due_timers_safely
+        fire_due_timers_safely()
         qs = Notification.objects.filter(recipient=self.request.user)
         unread = self.request.query_params.get('unread')
         if unread and unread.lower() in ('true', '1'):
@@ -78,8 +82,24 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
         notification.save(update_fields=['is_read', 'read_at'])
         return Response({"status": "marked_read", "id": str(notification.id)})
 
+    # Used by the web notification bell (LIMSLayout): /notifications/unread-count/ and /mark-all-read/
+    @action(detail=False, methods=['get'], url_path='unread-count')
+    def unread_count(self, request):
+        from laboratory.timers import fire_due_timers_safely
+        fire_due_timers_safely()
+        count = Notification.objects.filter(recipient=request.user, is_read=False).count()
+        return Response({"unread_count": count})
 
-class DevicePushTokenViewSet(viewsets.ModelViewSet):
+    @action(detail=False, methods=['post'], url_path='mark-all-read')
+    def mark_all_read(self, request):
+        updated = Notification.objects.filter(recipient=request.user, is_read=False).update(
+            is_read=True,
+            read_at=timezone.now(),
+        )
+        return Response({"status": "marked_all_read", "count": updated})
+
+
+class DevicePushTokenViewSet(MobileBearerAuthenticationMixin, viewsets.ModelViewSet):
     """
     Register or deactivate mobile Expo push tokens for the authenticated user.
     """
@@ -99,6 +119,13 @@ class DevicePushTokenViewSet(viewsets.ModelViewSet):
             defaults={'user': request.user, 'platform': platform, 'is_active': True},
         )
         return Response(DevicePushTokenSerializer(obj).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=['post'], url_path='unregister')
+    def unregister(self, request):
+        """Called at sign-out, so a shared phone stops receiving this user's alerts."""
+        token = (request.data.get('token') or '').strip()
+        count = DevicePushToken.objects.filter(user=request.user, token=token).update(is_active=False)
+        return Response({"unregistered": count})
 
     @action(detail=False, methods=['post'], url_path='mark-all-read')
     def mark_all_read(self, request):

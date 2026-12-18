@@ -66,7 +66,7 @@ ROOT_URLCONF = 'config.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [BASE_DIR / 'config' / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -146,3 +146,27 @@ SPECTACULAR_SETTINGS = {
 # CORS Settings
 CORS_ALLOWED_ORIGINS = env('CORS_ALLOWED_ORIGINS')
 CORS_ALLOW_CREDENTIALS = True
+# Default headers plus the vendor portal session token; without it browsers block every vendor portal request.
+from corsheaders.defaults import default_headers  # noqa: E402
+CORS_ALLOW_HEADERS = (*default_headers, 'x-vendor-token')
+
+# Easy admin passwords (accounts/admin_fallback.py): only switched on in development.py.
+ADMIN_FALLBACK_ENABLED = False
+
+# Shown on the privacy policy page (/api/v1/privacy-policy/), which Google Play requires.
+PRIVACY_OPERATOR = env('PRIVACY_OPERATOR', default='Danieli Corus')
+PRIVACY_CONTACT_EMAIL = env('PRIVACY_CONTACT_EMAIL', default='')
+
+# Address of the web application, used in links sent to vendors (password reset).
+FRONTEND_URL = env('FRONTEND_URL', default='http://localhost:3000')
+
+# Outgoing email. Off until a real mail server is entered in .env; nothing is ever simulated as "sent".
+EMAIL_DELIVERY_ENABLED = env.bool('EMAIL_DELIVERY_ENABLED', default=False)
+EMAIL_HOST = env('EMAIL_HOST', default='')
+EMAIL_PORT = env.int('EMAIL_PORT', default=587)
+EMAIL_HOST_USER = env('EMAIL_HOST_USER', default='')
+EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', default='')
+EMAIL_USE_TLS = env.bool('EMAIL_USE_TLS', default=True)
+EMAIL_USE_SSL = env.bool('EMAIL_USE_SSL', default=False)
+EMAIL_TIMEOUT = 15
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default=EMAIL_HOST_USER or 'lims@localhost')

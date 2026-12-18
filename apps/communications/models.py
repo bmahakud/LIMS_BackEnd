@@ -50,6 +50,11 @@ class NotificationEventType(models.TextChoices):
     DISPOSAL_DUE = 'DISPOSAL_DUE', 'Sample Counter-Storage Retention Expiring'
     CALIBRATION_DUE = 'CALIBRATION_DUE', 'Instrument Calibration Due'
     RETEST_SPAWNED = 'RETEST_SPAWNED', 'Retest Sample Created'
+    VENDOR_REGISTERED = 'VENDOR_REGISTERED', 'Vendor Registration Awaiting Approval'
+    VENDOR_DISPATCH = 'VENDOR_DISPATCH', 'Vendor Batch Dispatched'
+    CERTIFICATE_ISSUED = 'CERTIFICATE_ISSUED', 'Certificate Issued'
+    CERTIFICATE_WITHDRAWN = 'CERTIFICATE_WITHDRAWN', 'Certificate Withdrawn'
+    TIMER_FINISHED = 'TIMER_FINISHED', 'Drying / Firing / Mixing Time Reached'
 
 
 class Notification(models.Model):
