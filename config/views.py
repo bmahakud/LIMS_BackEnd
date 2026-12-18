@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
@@ -42,3 +44,11 @@ class HealthCheckView(APIView):
             "version": "1.0.0",
             "database": db_status
         })
+
+
+def privacy_policy(request):
+    """Public page: what the Android app and the LIMS store, and why."""
+    return render(request, 'privacy_policy.html', {
+        'operator': settings.PRIVACY_OPERATOR,
+        'contact_email': settings.PRIVACY_CONTACT_EMAIL,
+    })

@@ -13,6 +13,7 @@ from results.services import CalculationRegistry
 from quality.models import SpecificationEvaluationStatus, FinalDecisionOutcome
 from quality.services import SpecificationService
 from reports.services import ReportingService
+from reports.models import LaboratoryReport
 
 
 @pytest.fixture
@@ -357,3 +358,87 @@ def test_instrument_from_foreign_facility_is_hidden(qa_lab_setup):
     client.force_authenticate(user=infra['tech'])
     denied = client.get(f'/api/v1/laboratory/instruments/{foreign.id}/')
     assert denied.status_code == http.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.django_db
+def test_out_of_spec_value_cannot_be_approved_according_to_spec(qa_lab_setup):
+    """A value outside its DC limit needs 'Deviation Acceptable' or 'Not Approved', never 'According to Specification'."""
+    setup = qa_lab_setup
+    sample = setup['sample']
+
+    Result.objects.create(
+        test_run=setup['test_run'], test_method=setup['ccs_method'],
+        parameter_code='CCS', raw_input_text='5.0',
+        numeric_value=Decimal('5.0'), unit='MPa',
+        technician=setup['tech'], verification_status=VerificationStatus.VERIFIED
+    )
+
+    with pytest.raises(ValidationError) as exc:
+        ReportingService.issue_laboratory_report(
+            sample=sample,
+            approver=setup['approver'],
+            outcome=FinalDecisionOutcome.ACCORDING_TO_SPEC,
+            decision_notes='Trying to approve an out-of-spec value.',
+            specification_set=setup['spec_set']
+        )
+    assert 'outside DC limits' in str(exc.value)
+
+    # Deviation Acceptable is refused until the deviation has been resolved (logged) on the QA page.
+    with pytest.raises(ValidationError) as exc:
+        ReportingService.issue_laboratory_report(
+            sample=sample,
+            approver=setup['approver'],
+            outcome=FinalDecisionOutcome.DEVIATION_ACCEPTABLE,
+            decision_notes='CCS below limit accepted for non-load-bearing zone per DC engineering.',
+            specification_set=setup['spec_set']
+        )
+    assert 'Deviation not resolved for: CCS 5.0' in str(exc.value)
+    assert not LaboratoryReport.objects.filter(sample=sample).exists()
+
+    from quality.models import Deviation
+    reviews = SpecificationService.evaluate_sample(sample, setup['spec_set'])
+    ccs_review = next(r for r in reviews if r.result.parameter_code == 'CCS')
+    Deviation.objects.create(
+        qa_review=ccs_review,
+        deviation_description='CCS measured 5.0 below 85.0 MPa',
+        technical_justification='CCS below limit accepted for non-load-bearing zone per DC engineering.',
+        is_acceptable=True,
+        justified_by=setup['approver'],
+    )
+
+    report = ReportingService.issue_laboratory_report(
+        sample=sample,
+        approver=setup['approver'],
+        outcome=FinalDecisionOutcome.DEVIATION_ACCEPTABLE,
+        decision_notes='CCS below limit accepted for non-load-bearing zone per DC engineering.',
+        specification_set=setup['spec_set']
+    )
+    assert report.status == 'ISSUED'
+
+
+@pytest.mark.django_db
+def test_spec_set_without_limits_for_sample_material_is_refused(qa_lab_setup):
+    """Issuing against a specification set with no limits for the sample's material is refused,
+    so an out-of-spec sample can't be certified against the wrong rulebook."""
+    setup = qa_lab_setup
+    sample = setup['sample']
+    Result.objects.create(
+        test_run=setup['test_run'], test_method=setup['ccs_method'],
+        parameter_code='CCS', raw_input_text='5.0',
+        numeric_value=Decimal('5.0'), unit='MPa',
+        technician=setup['tech'], verification_status=VerificationStatus.VERIFIED
+    )
+    other_set = SpecificationSet.objects.create(code='DC-SPEC-OTHER', title='Other material', revision='1')
+    SpecificationLimit.objects.create(
+        specification_set=other_set, test_definition=setup['ccs_limit'].test_definition,
+        material_grade='Silica SLC', min_value=Decimal('1.0'), unit='MPa',
+    )
+    with pytest.raises(ValidationError) as exc:
+        ReportingService.issue_laboratory_report(
+            sample=sample, approver=setup['approver'],
+            outcome=FinalDecisionOutcome.ACCORDING_TO_SPEC,
+            decision_notes='Wrong specification set chosen.',
+            specification_set=other_set,
+        )
+    assert 'has no limits for' in str(exc.value)
+    assert not LaboratoryReport.objects.filter(sample=sample).exists()

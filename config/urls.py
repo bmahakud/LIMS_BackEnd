@@ -7,13 +7,16 @@ from drf_spectacular.views import (
     SpectacularRedocView,
     SpectacularSwaggerView,
 )
-from config.views import HealthCheckView
+from config.views import HealthCheckView, privacy_policy
 
 urlpatterns = [
     path('admin/', admin.site.urls),
 
     # Health Check API
     path('api/v1/health/', HealthCheckView.as_view(), name='api-health-check'),
+
+    # Public privacy policy (linked from the Android app and its Google Play listing)
+    path('api/v1/privacy-policy/', privacy_policy, name='privacy-policy'),
 
     # Real Authentication & Session APIs
     path('api/v1/auth/', include('accounts.urls')),

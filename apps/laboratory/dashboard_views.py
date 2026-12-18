@@ -24,6 +24,57 @@ class DashboardStatsView(APIView):
     """
     permission_classes = [HasActiveLimsAccess]
 
+    TREND_MONTHS = 6
+
+    @classmethod
+    def _monthly_trends(cls, sample_qs, decisions_qs, allowed_facilities):
+        """
+        Phase 3 KPI trends: per calendar month (last 6) — samples registered, certificates
+        issued, average TAT and QA rejection rate. Months without data report None, never
+        a placeholder value.
+        """
+        from datetime import datetime
+        from django.utils import timezone
+
+        now = timezone.localtime()
+        months = []
+        year, month = now.year, now.month
+        for _ in range(cls.TREND_MONTHS):
+            months.append((year, month))
+            month -= 1
+            if month == 0:
+                year, month = year - 1, 12
+        months.reverse()
+
+        tz = timezone.get_current_timezone()
+        trends = []
+        for y, m in months:
+            start = timezone.make_aware(datetime(y, m, 1), tz)
+            end = timezone.make_aware(datetime(y + (m // 12), (m % 12) + 1, 1), tz)
+
+            issued = LaboratoryReport.objects.filter(
+                status=ReportStatus.ISSUED,
+                sample__current_facility_id__in=allowed_facilities,
+                issued_at__gte=start, issued_at__lt=end,
+            ).select_related('sample')
+            tat_days = [max((r.issued_at.date() - r.sample.created_at.date()).days, 1) for r in issued]
+
+            month_decisions = decisions_qs.filter(decided_at__gte=start, decided_at__lt=end)
+            decided = month_decisions.count()
+            rejected = month_decisions.filter(outcome=FinalDecisionOutcome.DEVIATION_NOT_ACCEPTABLE).count()
+
+            trends.append({
+                'month': f"{y:04d}-{m:02d}",
+                'label': start.strftime('%b %Y'),
+                'samples_registered': sample_qs.filter(created_at__gte=start, created_at__lt=end).count(),
+                'certificates_issued': len(tat_days),
+                'average_tat_days': round(sum(tat_days) / len(tat_days), 1) if tat_days else None,
+                'decisions': decided,
+                'rejected': rejected,
+                'rejection_rate_pct': round(rejected / decided * 100, 1) if decided else None,
+            })
+        return trends
+
     def get(self, request, *args, **kwargs):
         user = request.user
         facility_id = request.query_params.get('facility_id')
@@ -91,10 +142,11 @@ class DashboardStatsView(APIView):
             delta = (rep.issued_at.date() - rep.sample.created_at.date()).days
             tat_days_list.append(max(delta, 1))
 
-        avg_tat = round(sum(tat_days_list) / len(tat_days_list), 1) if tat_days_list else 5.0
+        # None = no certificate issued yet (shown as "No data" instead of a placeholder value)
+        avg_tat = round(sum(tat_days_list) / len(tat_days_list), 1) if tat_days_list else None
         sla_target = 7.0
         on_time = sum(1 for d in tat_days_list if d <= sla_target)
-        sla_compliance = round((on_time / len(tat_days_list)) * 100, 1) if tat_days_list else 100.0
+        sla_compliance = round((on_time / len(tat_days_list)) * 100, 1) if tat_days_list else None
 
         # Phase 3 KPI Analytics: Rejection Rate, Vendor Scorecard, Instrument Utilisation
         decisions_qs = FinalDecision.objects.filter(sample__current_facility_id__in=allowed_facilities)
@@ -130,7 +182,7 @@ class DashboardStatsView(APIView):
 
         inst_rows = (
             Instrument.objects.filter(laboratory__facility_id__in=allowed_facilities)
-            .annotate(runs_count=Count('test_runs'))
+            .annotate(runs_count=Count('runs'))
             .order_by('-runs_count', 'asset_tag')[:5]
         )
         instrument_utilization = [
@@ -142,6 +194,8 @@ class DashboardStatsView(APIView):
             }
             for inst in inst_rows
         ]
+
+        monthly_trends = self._monthly_trends(sample_qs, decisions_qs, allowed_facilities)
 
         return Response({
             "samples": {
@@ -173,6 +227,7 @@ class DashboardStatsView(APIView):
                 "rejected_decisions": rejected_decisions,
                 "vendor_scorecard": vendor_scorecard,
                 "instrument_utilization": instrument_utilization,
+                "monthly_trends": monthly_trends,
             },
             "role_stats": role_stats
         })

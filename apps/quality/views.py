@@ -26,6 +26,14 @@ class QAReviewViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
     }
     permission_classes = ScopedOperationalMixin.permission_classes
 
+    def get_queryset(self):
+        # Optional ?sample=<id>: only that sample's reviews of results currently in force.
+        from work_orders.list_filters import apply_job_filters
+        queryset = apply_job_filters(super().get_queryset(), self.request, prefix='result__test_run__assignment__')
+        if self.request.query_params.get('sample') is not None:
+            queryset = queryset.filter(result__is_latest=True)
+        return queryset
+
     @action(detail=False, methods=['post'], url_path='evaluate-result')
     def evaluate(self, request):
         result_id = request.data.get('result_id')

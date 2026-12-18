@@ -1,8 +1,65 @@
+import re
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Dict, List, Optional, Tuple
 from django.db import transaction
 from audit.models import AuditEvent, AuditAction
 from .models import ComparisonQualifier, Measurement, Result, TestRun
+
+
+def _notify_qa_of_results(test_run, technician, what: str) -> None:
+    """Tells QA that results are waiting for review. Never blocks saving the results."""
+    try:
+        from communications.services import NotificationService
+        from communications.models import NotificationEventType
+        from accounts.models import RoleType
+
+        sample = test_run.assignment.specimen.parent_sample
+        NotificationService.notify_role(
+            role_type=RoleType.QA_REVIEWER,
+            title=f"Test Run Completed: {test_run.assignment.specimen.specimen_code} ({what})",
+            message=f"Auto-calculated {what} values recorded by {technician.email}. Awaiting QA review.",
+            event_type=NotificationEventType.TEST_COMPLETED,
+            facility_id=sample.current_facility_id,
+            sample=sample,
+            work_order=test_run.assignment.work_order,
+            instrument=test_run.instrument,
+        )
+    except Exception:
+        pass
+
+
+MAX_CURVE_POINTS = 600
+
+
+def clean_curve(curve) -> Optional[dict]:
+    """
+    Checks a machine curve {x_label, y_label, points: [[x, y], ...]} and thins it to at most
+    MAX_CURVE_POINTS points, always keeping the first, the last and the peak point.
+    """
+    if curve in (None, '', {}):
+        return None
+    if not isinstance(curve, dict) or not isinstance(curve.get('points'), list):
+        raise ValueError("'curve' must be {'x_label': ..., 'y_label': ..., 'points': [[x, y], ...]}.")
+    points = []
+    for p in curve['points'][:200000]:
+        if not isinstance(p, (list, tuple)) or len(p) < 2:
+            raise ValueError("Every curve point must be a pair [x, y].")
+        try:
+            x, y = float(p[0]), float(p[1])
+        except (TypeError, ValueError):
+            raise ValueError("Curve points must be numbers.")
+        if x != x or y != y or abs(x) > 1e9 or abs(y) > 1e9:
+            raise ValueError("Curve points must be real numbers.")
+        points.append([round(x, 6), round(y, 6)])
+    if len(points) < 2:
+        raise ValueError("A curve needs at least 2 points.")
+    if len(points) > MAX_CURVE_POINTS:
+        peak = max(range(len(points)), key=lambda i: points[i][1])
+        step = len(points) / (MAX_CURVE_POINTS - 2)
+        keep = {0, len(points) - 1, peak} | {int(i * step) for i in range(MAX_CURVE_POINTS - 2)}
+        points = [points[i] for i in sorted(keep)]
+    label = lambda v, d: (str(v).strip()[:40] or d) if v not in (None, '') else d
+    return {'x_label': label(curve.get('x_label'), 'x'), 'y_label': label(curve.get('y_label'), 'y'), 'points': points}
 
 
 class CalculationRegistry:
@@ -186,6 +243,111 @@ class CalculationRegistry:
             'fractions': fractions,
         }
 
+    @staticmethod
+    def _positive(inputs: dict, key: str, label: str, allow_zero: bool = False) -> Decimal:
+        raw = inputs.get(key)
+        if raw in (None, ''):
+            raise ValueError(f"{label} is required.")
+        try:
+            value = Decimal(str(raw).strip().replace(',', '.'))
+        except Exception:
+            raise ValueError(f"{label} must be a number.")
+        if value < 0 or (value == 0 and not allow_zero):
+            raise ValueError(f"{label} must be {'zero or more' if allow_zero else 'greater than zero'}.")
+        return value
+
+    @classmethod
+    def _record_sieve(cls, test_run, method, inputs, technician):
+        """Grain size (ISO 1927-3 style): % retained on each sieve, from the weights on each sieve."""
+        total = cls._positive(inputs, 'total_feed_g', 'Feed weight')
+        sieves = inputs.get('sieves')
+        if not isinstance(sieves, list) or not sieves:
+            raise ValueError("Enter the weight retained on at least one sieve.")
+        weights = {}
+        for row in sieves:
+            mesh = str((row or {}).get('mesh', '')).strip()
+            if not mesh:
+                raise ValueError("Every sieve needs its size (e.g. 2 mm).")
+            if mesh in weights:
+                raise ValueError(f"Sieve '{mesh}' is entered twice.")
+            weights[mesh] = cls._positive(row, 'retained_g', f"Weight on sieve {mesh}", allow_zero=True)
+        pan = inputs.get('pan_g')
+        if pan not in (None, ''):
+            weights['Pan'] = cls._positive(inputs, 'pan_g', 'Weight in the pan', allow_zero=True)
+        if sum(weights.values()) > total * Decimal('1.02'):
+            raise ValueError("The sieve weights add up to more than the feed weight. Check the entries.")
+
+        dist = cls.calculate_sieve_distribution(total, weights)
+        Measurement.objects.create(test_run=test_run, parameter_name='Feed Weight', raw_input_text=str(total),
+                                   numeric_value=total, unit='g')
+        results = []
+        for frac in dist['fractions']:
+            grams = Decimal(frac['retained_g'])
+            Measurement.objects.create(test_run=test_run, parameter_name=f"Retained on {frac['mesh']}",
+                                       raw_input_text=str(grams), numeric_value=grams, unit='g')
+            code = 'GS_' + re.sub(r'[^A-Z0-9.]+', '', frac['mesh'].upper())[:30]
+            pct = Decimal(frac['retained_pct'])
+            results.append(Result.objects.create(
+                test_run=test_run, test_method=method, parameter_code=code,
+                raw_input_text=str(pct), numeric_value=pct, qualifier=ComparisonQualifier.NONE, unit='%',
+                is_manual_entry=False, technician=technician,
+            ))
+        return results, dist
+
+    @classmethod
+    def calculate_wet_chemistry(cls, inputs: dict) -> Tuple[Decimal, dict]:
+        """
+        Manual (wet) chemical analysis, % of the analyte in the sample.
+          Gravimetric: % = (residue - blank) x gravimetric factor / sample mass x 100
+          Titration:   % = (titre - blank titre) x titre factor (mg analyte per mL) / (sample mass x 1000 x aliquot) x 100
+        The factors are entered per analysis, so DC's own method constants apply unchanged.
+        """
+        method = str(inputs.get('method', '')).strip().upper()
+        sample_g = cls._positive(inputs, 'sample_mass_g', 'Sample mass')
+        if method == 'GRAVIMETRIC':
+            residue = cls._positive(inputs, 'residue_mass_g', 'Residue mass', allow_zero=True)
+            blank = cls._positive(inputs, 'blank_mass_g', 'Blank residue', allow_zero=True) if inputs.get('blank_mass_g') not in (None, '') else Decimal('0')
+            factor = cls._positive(inputs, 'gravimetric_factor', 'Gravimetric factor') if inputs.get('gravimetric_factor') not in (None, '') else Decimal('1')
+            pct = (residue - blank) * factor / sample_g * Decimal('100')
+            log = {'method': method, 'sample_mass_g': str(sample_g), 'residue_mass_g': str(residue),
+                   'blank_mass_g': str(blank), 'gravimetric_factor': str(factor)}
+        elif method == 'TITRATION':
+            titre = cls._positive(inputs, 'titre_ml', 'Titre volume', allow_zero=True)
+            blank = cls._positive(inputs, 'blank_ml', 'Blank titre', allow_zero=True) if inputs.get('blank_ml') not in (None, '') else Decimal('0')
+            factor = cls._positive(inputs, 'titre_factor_mg_per_ml', 'Titre factor (mg per mL)')
+            aliquot = cls._positive(inputs, 'aliquot_fraction', 'Aliquot fraction') if inputs.get('aliquot_fraction') not in (None, '') else Decimal('1')
+            if aliquot > 1:
+                raise ValueError("Aliquot fraction is the part of the solution titrated, between 0 and 1.")
+            pct = (titre - blank) * factor / (sample_g * Decimal('1000') * aliquot) * Decimal('100')
+            log = {'method': method, 'sample_mass_g': str(sample_g), 'titre_ml': str(titre), 'blank_ml': str(blank),
+                   'titre_factor_mg_per_ml': str(factor), 'aliquot_fraction': str(aliquot)}
+        else:
+            raise ValueError("Choose the method: GRAVIMETRIC or TITRATION.")
+        pct = pct.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+        if pct < 0 or pct > 100:
+            raise ValueError(f"The result would be {pct}%, which is impossible. Check the entries.")
+        return pct, log
+
+    @classmethod
+    def _record_wet_chemistry(cls, test_run, method, inputs, technician):
+        analyte = str(inputs.get('analyte', '')).strip()
+        if not re.fullmatch(r'[A-Za-z][A-Za-z0-9+_]{0,19}', analyte):
+            raise ValueError("Enter the analyte, e.g. SiO2, Al2O3, CaO or LOI.")
+        pct, log = cls.calculate_wet_chemistry(inputs)
+        for key, value in log.items():
+            if key == 'method':
+                continue
+            unit = 'mL' if key.endswith('_ml') else 'g' if key.endswith('_g') else 'mg/mL' if key.endswith('per_ml') else ''
+            Measurement.objects.create(test_run=test_run, parameter_name=f"{analyte} {key.replace('_', ' ')}",
+                                       raw_input_text=value, numeric_value=Decimal(value), unit=unit,
+                                       instrument_raw_payload={'source': 'WET_CHEMISTRY', 'method': log['method']})
+        result = Result.objects.create(
+            test_run=test_run, test_method=method, parameter_code=analyte,
+            raw_input_text=str(pct), numeric_value=pct, qualifier=ComparisonQualifier.NONE, unit='%',
+            is_manual_entry=False, technician=technician,
+        )
+        return [result], dict(log, analyte=analyte, result_pct=str(pct))
+
     @classmethod
     def calculate_alkalies_total(cls, k2o_pct: Decimal, na2o_pct: Decimal) -> Decimal:
         if k2o_pct < Decimal('0') or na2o_pct < Decimal('0'):
@@ -289,8 +451,16 @@ class CalculationRegistry:
             ))
             raw_log = {'peak_load_n': str(peak_load_n), 'MOR_MPa': str(mor_val)}
 
+        elif formula_key == 'SIEVE':
+            created_results, raw_log = cls._record_sieve(test_run, method, inputs, technician)
+
+        elif formula_key == 'WET_CHEM':
+            created_results, raw_log = cls._record_wet_chemistry(test_run, method, inputs, technician)
+
         else:
-            raise ValueError(f"Unsupported calculation formula '{formula}'. Allowed: AP_BD, CCS, PLC, MOR.")
+            raise ValueError(
+                f"Unsupported calculation formula '{formula}'. Allowed: AP_BD, CCS, PLC, MOR, SIEVE, WET_CHEM."
+            )
 
         AuditEvent.objects.create(
             actor=technician,
@@ -301,29 +471,14 @@ class CalculationRegistry:
             changes_json=raw_log,
         )
 
-        # Phase 2 Event-driven notification for completed test run
-        try:
-            from communications.services import NotificationService
-            from communications.models import NotificationEventType
-            from accounts.models import RoleType
-
-            sample = test_run.assignment.specimen.parent_sample
-            facility_id = sample.current_facility_id
-            NotificationService.notify_role(
-                role_type=RoleType.QA_REVIEWER,
-                title=f"Test Run Completed: {test_run.assignment.specimen.specimen_code} ({formula_key})",
-                message=f"Auto-calculated {formula_key} values recorded by {technician.email}. Awaiting QA review.",
-                event_type=NotificationEventType.TEST_COMPLETED,
-                facility_id=facility_id,
-                sample=sample,
-                work_order=test_run.assignment.work_order,
-                instrument=test_run.instrument,
-            )
-        except Exception:
-            pass
-
+        _notify_qa_of_results(test_run, technician, formula_key)
         return created_results
 
+
+
+CURVE_PARAMETER = 'Stress-Strain Curve'
+PLC_L0 = 'Initial Length (L0)'
+PLC_L1 = 'Fired Length (L1)'
 
 
 class HardwareAdapterService:
@@ -445,22 +600,78 @@ class HardwareAdapterService:
         peak_load_kn: Decimal,
         area_mm2: Decimal,
         technician,
+        curve=None,
     ) -> List[Result]:
         """
         Direct CCS PLC load-cell data pull (ISO 10059-1).
         Converts kN to N and computes peak crushing strength in MPa.
+        `curve` (optional): the stress-strain (or load-displacement) curve the machine recorded.
         """
+        cleaned = clean_curve(curve)  # checked before anything is saved
         peak_load_n = (peak_load_kn * Decimal('1000')).quantize(Decimal('1'), rounding=ROUND_HALF_UP)
         inputs = {
             'peak_load_n': peak_load_n,
             'area_mm2': area_mm2,
         }
-        return CalculationRegistry.execute_and_record_calculation(
+        results = CalculationRegistry.execute_and_record_calculation(
             test_run=test_run,
             formula='CCS',
             inputs=inputs,
             technician=technician,
         )
+        if cleaned:
+            Measurement.objects.create(
+                test_run=test_run, parameter_name=CURVE_PARAMETER,
+                raw_input_text=f"{len(cleaned['points'])} points", numeric_value=len(cleaned['points']), unit='points',
+                instrument_raw_payload={'source': 'CCS_MACHINE', 'curve': cleaned},
+            )
+        return results
+
+    @classmethod
+    @transaction.atomic
+    def ingest_caliper_length(cls, test_run: TestRun, length_mm: Decimal, technician, stage: str = '') -> List[Result]:
+        """
+        Digital caliper (e.g. Mitutoyo) for Permanent Linear Change (ISO 2478).
+        The first length sent to a run is the initial length L0 (before firing); the next one is the
+        fired length L1, and PLC % is then calculated. `stage` ('initial'/'final') can force either.
+        """
+        if length_mm is None or length_mm <= 0:
+            raise ValueError("The caliper length must be greater than zero.")
+        stage = (stage or '').strip().lower()
+        if stage not in ('', 'initial', 'final'):
+            raise ValueError("'stage' must be 'initial' or 'final'.")
+        l0_row = test_run.measurements.filter(parameter_name=PLC_L0).order_by('-measured_at').first()
+        if stage == 'initial' or (stage == '' and l0_row is None):
+            Measurement.objects.create(
+                test_run=test_run, parameter_name=PLC_L0, raw_input_text=str(length_mm), numeric_value=length_mm,
+                unit='mm', instrument_raw_payload={'source': 'CALIPER'},
+            )
+            AuditEvent.objects.create(
+                actor=technician, action=AuditAction.RECORD_RESULT, entity_type='TestRun', entity_id=str(test_run.id),
+                summary=f"Caliper: initial length L0 = {length_mm} mm for {test_run.assignment.specimen.specimen_code}.",
+                changes_json={'source': 'CALIPER', 'L0_mm': str(length_mm)},
+            )
+            return []
+        if l0_row is None:
+            raise ValueError("Measure the initial length (L0) before firing first.")
+        l0 = l0_row.numeric_value
+        plc_val = CalculationRegistry.calculate_permanent_linear_change(l0, length_mm)
+        Measurement.objects.create(
+            test_run=test_run, parameter_name=PLC_L1, raw_input_text=str(length_mm), numeric_value=length_mm,
+            unit='mm', instrument_raw_payload={'source': 'CALIPER'},
+        )
+        result = Result.objects.create(
+            test_run=test_run, test_method=test_run.assignment.test_method, parameter_code='PLC',
+            raw_input_text=str(plc_val), numeric_value=plc_val, qualifier=ComparisonQualifier.NONE, unit='%',
+            is_manual_entry=False, technician=technician,
+        )
+        AuditEvent.objects.create(
+            actor=technician, action=AuditAction.RECORD_RESULT, entity_type='TestRun', entity_id=str(test_run.id),
+            summary=f"Caliper: fired length L1 = {length_mm} mm, PLC = {plc_val}% for {test_run.assignment.specimen.specimen_code}.",
+            changes_json={'source': 'CALIPER', 'L0_mm': str(l0), 'L1_mm': str(length_mm), 'PLC_pct': str(plc_val)},
+        )
+        _notify_qa_of_results(test_run, technician, 'PLC')
+        return [result]
 
     @classmethod
     @transaction.atomic
@@ -495,6 +706,7 @@ class HardwareAdapterService:
                 raw_input_text=str(k_val),
                 numeric_value=k_val,
                 unit='W/mK',
+                is_manual_entry=False,
                 technician=technician,
             )
             created_results.append(res)
@@ -503,11 +715,13 @@ class HardwareAdapterService:
         test_run.save(update_fields=['status'])
         AuditEvent.objects.create(
             actor=technician,
-            action=AuditAction.UPDATE,
+            action=AuditAction.RECORD_RESULT,
             entity_type='TestRun',
             entity_id=str(test_run.id),
-            after_json={'adapter': 'THERMAL_CONDUCTIVITY', 'points_count': len(created_results)},
+            summary=f"Thermal conductivity data recorded for {test_run.assignment.specimen.specimen_code}: {len(created_results)} point(s).",
+            changes_json={'adapter': 'THERMAL_CONDUCTIVITY', 'points_count': len(created_results)},
         )
+        _notify_qa_of_results(test_run, technician, 'Thermal Conductivity')
         return created_results
 
     @classmethod
@@ -552,6 +766,7 @@ class HardwareAdapterService:
                 raw_input_text=str(num_val),
                 numeric_value=num_val,
                 unit=unit,
+                is_manual_entry=False,
                 technician=technician,
             )
             created_results.append(res)
@@ -563,11 +778,13 @@ class HardwareAdapterService:
         test_run.save(update_fields=['status'])
         AuditEvent.objects.create(
             actor=technician,
-            action=AuditAction.UPDATE,
+            action=AuditAction.RECORD_RESULT,
             entity_type='TestRun',
             entity_id=str(test_run.id),
-            after_json={'adapter': 'RUL_CREEP', 'results_count': len(created_results)},
+            summary=f"RUL / creep data recorded for {test_run.assignment.specimen.specimen_code}: {len(created_results)} value(s).",
+            changes_json={'adapter': 'RUL_CREEP', 'results_count': len(created_results)},
         )
+        _notify_qa_of_results(test_run, technician, 'RUL / Creep')
         return created_results
 
     @classmethod
@@ -604,15 +821,18 @@ class HardwareAdapterService:
             raw_input_text=str(exp_val),
             numeric_value=exp_val,
             unit='%',
+            is_manual_entry=False,
             technician=technician,
         )
         test_run.status = 'COMPLETED'
         test_run.save(update_fields=['status'])
         AuditEvent.objects.create(
             actor=technician,
-            action=AuditAction.UPDATE,
+            action=AuditAction.RECORD_RESULT,
             entity_type='TestRun',
             entity_id=str(test_run.id),
-            after_json={'adapter': 'DILATOMETER', 'max_temp_c': str(max_temp_c), 'expansion_pct': str(exp_val)},
+            summary=f"Dilatometer data recorded for {test_run.assignment.specimen.specimen_code}: {exp_val}% at {max_temp_c}°C.",
+            changes_json={'adapter': 'DILATOMETER', 'max_temp_c': str(max_temp_c), 'expansion_pct': str(exp_val)},
         )
+        _notify_qa_of_results(test_run, technician, 'Dilatometer')
         return [res]

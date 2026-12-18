@@ -1,5 +1,6 @@
 import uuid
 from django.db import models
+from django.db.models.functions import Lower
 from organizations.models import Organization
 
 
@@ -38,10 +39,58 @@ class Vendor(models.Model):
     contact_phone = models.CharField(max_length=50, blank=True)
     registration_notes = models.TextField(blank=True)
     iso_certified = models.BooleanField(default=True)
+    # Hashed vendor-portal password (django.contrib.auth.hashers); empty until set.
+    portal_password = models.CharField(max_length=128, blank=True, default='')
+    # Set when DC staff reset the password: the vendor must choose their own at next sign-in.
+    portal_password_must_change = models.BooleanField(default=False)
+    portal_password_changed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        # Vendors sign in with either of these, so each must point to exactly one vendor (upper/lower case ignored).
+        constraints = [
+            models.UniqueConstraint(Lower('vendor_code'), name='vendor_code_unique_ci'),
+            models.UniqueConstraint(Lower('contact_email'), condition=~models.Q(contact_email=''),
+                                    name='vendor_contact_email_unique_ci'),
+        ]
 
     def __str__(self):
         return f"Vendor: {self.organization.name} [{self.vendor_code}] ({self.status})"
+
+    @property
+    def has_portal_password(self) -> bool:
+        return bool(self.portal_password)
+
+    def set_portal_password(self, raw: str) -> None:
+        from django.contrib.auth.hashers import make_password
+        self.portal_password = make_password(raw)
+
+    @property
+    def portal_password_fingerprint(self) -> str:
+        """Short HMAC of the stored hash: changes whenever the password changes, so old sessions end."""
+        from django.utils.crypto import salted_hmac
+        return salted_hmac('lims.vendor-portal-pw', self.portal_password or '-').hexdigest()[:16]
+
+    def check_portal_password(self, raw: str) -> bool:
+        from django.contrib.auth.hashers import check_password
+        return bool(self.portal_password) and check_password(raw, self.portal_password)
+
+
+class VendorNotification(models.Model):
+    """Updates shown to a vendor inside their portal (sample received, certificate released, ...)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    vendor = models.ForeignKey(Vendor, on_delete=models.CASCADE, related_name='portal_notifications')
+    sample = models.ForeignKey('samples.Sample', on_delete=models.CASCADE, null=True, blank=True, related_name='vendor_notifications')
+    title = models.CharField(max_length=200)
+    message = models.TextField(blank=True)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.vendor.vendor_code}: {self.title}"
 
 
 class Project(models.Model):
@@ -107,6 +156,9 @@ class MaterialLot(models.Model):
 
     class Meta:
         unique_together = ('project', 'lot_number')
+        constraints = [
+            models.UniqueConstraint('project', Lower('lot_number'), name='material_lot_number_unique_ci'),
+        ]
         ordering = ['-created_at']
 
     def __str__(self):

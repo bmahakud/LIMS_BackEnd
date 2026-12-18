@@ -6,6 +6,9 @@ class LaboratoryReportSerializer(serializers.ModelSerializer):
     sample_code = serializers.CharField(source='sample.sample_code', read_only=True)
     crc_code = serializers.CharField(source='sample.crc_code', read_only=True, allow_null=True)
     issued_by_name = serializers.CharField(source='issued_by.get_full_name', read_only=True)
+    outcome = serializers.CharField(source='final_decision.outcome', read_only=True, default=None)
+    outcome_label = serializers.CharField(source='final_decision.get_outcome_display', read_only=True, default=None)
+    withdrawn_by_name = serializers.CharField(source='withdrawn_by.get_full_name', read_only=True, default=None)
 
     class Meta:
         model = LaboratoryReport
@@ -13,7 +16,8 @@ class LaboratoryReportSerializer(serializers.ModelSerializer):
             'id', 'report_number', 'sample', 'sample_code', 'crc_code',
             'status', 'revision_number', 'report_snapshot_json',
             'sha256_hash', 'issued_by', 'issued_by_name',
-            'issued_at', 'created_at',
+            'issued_at', 'created_at', 'outcome', 'outcome_label',
+            'withdrawn_at', 'withdrawn_by_name', 'withdrawal_reason',
         ]
 
 

@@ -10,6 +10,7 @@ class ReportStatus(models.TextChoices):
     DRAFT = 'DRAFT', 'Draft Preview'
     ISSUED = 'ISSUED', 'Approved & Issued (Locked)'
     REVISED = 'REVISED', 'Superseded by Revision'
+    WITHDRAWN = 'WITHDRAWN', 'Withdrawn (no longer valid)'
 
 
 class LaboratoryReport(models.Model):
@@ -30,6 +31,10 @@ class LaboratoryReport(models.Model):
     
     issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='issued_lab_reports')
     issued_at = models.DateTimeField(null=True, blank=True)
+    # Withdrawal keeps the sealed certificate for the audit trail but marks it as no longer valid.
+    withdrawn_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='withdrawn_lab_reports')
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    withdrawal_reason = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

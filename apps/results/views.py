@@ -39,6 +39,16 @@ class TestRunViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
     }
     permission_classes = ScopedOperationalMixin.permission_classes
 
+    def get_queryset(self):
+        from work_orders.list_filters import apply_job_filters
+        queryset = apply_job_filters(super().get_queryset(), self.request, prefix='assignment__')
+        assignment = self.request.query_params.get('assignment')
+        if assignment is not None:
+            from work_orders.list_filters import _uuid
+            aid = _uuid(assignment)
+            queryset = queryset.filter(assignment_id=aid) if aid else queryset.none()
+        return queryset
+
     def perform_create(self, serializer):
         self.ensure_write_scope(serializer)
         assignment = serializer.validated_data['assignment']
@@ -157,10 +167,23 @@ class TestRunViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
                 peak_load_kn=Decimal(str(request.data['peak_load_kn'])),
                 area_mm2=Decimal(str(request.data['area_mm2'])),
                 technician=request.user,
+                curve=request.data.get('curve'),
             )
             return Response(ResultSerializer(results, many=True).data, status=status.HTTP_201_CREATED)
         except Exception as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+    @action(detail=True, methods=['get'], url_path='curve')
+    def curve(self, request, pk=None):
+        """The latest machine curve recorded for this run (CCS stress-strain), or 404 if there is none."""
+        from .services import CURVE_PARAMETER
+        test_run = self.get_object()
+        row = test_run.measurements.filter(parameter_name=CURVE_PARAMETER).order_by('-measured_at').first()
+        curve = (row.instrument_raw_payload or {}).get('curve') if row else None
+        if not curve:
+            return Response({"detail": "No curve was recorded for this run."}, status=status.HTTP_404_NOT_FOUND)
+        peak = max(curve['points'], key=lambda p: p[1])
+        return Response({'run': str(test_run.id), 'recorded_at': row.measured_at, 'peak': peak, **curve})
 
     @action(detail=True, methods=['post'], url_path='thermal-conductivity')
     def thermal_conductivity(self, request, pk=None):
@@ -262,6 +285,15 @@ class ResultViewSet(ScopedOperationalMixin, viewsets.ModelViewSet):
     permission_classes = ScopedOperationalMixin.permission_classes
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ['parameter_code', 'raw_input_text', 'test_run__assignment__specimen__specimen_code']
+
+    def get_queryset(self):
+        from work_orders.list_filters import apply_job_filters, _uuid
+        queryset = apply_job_filters(super().get_queryset(), self.request, prefix='test_run__assignment__')
+        run = self.request.query_params.get('test_run')
+        if run is not None:
+            rid = _uuid(run)
+            queryset = queryset.filter(test_run_id=rid) if rid else queryset.none()
+        return queryset
 
     def perform_create(self, serializer):
         self.ensure_write_scope(serializer)

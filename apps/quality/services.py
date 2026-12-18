@@ -85,8 +85,14 @@ class SpecificationService:
         limit = base_qs.filter(parameter_code__iexact=result.parameter_code).first()
         if limit:
             return limit
-        # 2. Fallback to test_definition match when parameter_code matches test code
-        return base_qs.filter(test_definition=result.test_method.test_definition).first()
+        # 2. Fallback to the test definition, but only to a limit that covers the whole
+        #    test (blank parameter code, or the test's own code). Never borrow a limit
+        #    written for a different parameter of the same test: e.g. an SiO2 result must
+        #    not be judged against the Al2O3 limit just because both are Chemical Analysis.
+        test_definition = result.test_method.test_definition
+        return base_qs.filter(test_definition=test_definition).filter(
+            Q(parameter_code='') | Q(parameter_code__iexact=test_definition.code)
+        ).first()
 
     @classmethod
     def evaluate_sample(cls, sample: Sample, spec_set: SpecificationSet) -> List[QAReview]:
@@ -99,6 +105,7 @@ class SpecificationService:
         ).select_related('test_method__test_definition')
 
         reviews: List[QAReview] = []
+        kept_ids = []
         for res in results:
             limit = cls.find_matching_limit(res, spec_set, sample)
             if not limit:
@@ -114,4 +121,15 @@ class SpecificationService:
                 },
             )
             reviews.append(review)
+            kept_ids.append(review.id)
+
+        # Remove evaluations from an earlier run of this same specification set that no
+        # longer apply (e.g. a value that was matched to the wrong limit, or a result that
+        # has since been superseded). Evaluations that already carry a deviation decision
+        # are kept, so no QA decision is ever lost.
+        QAReview.objects.filter(
+            result__test_run__assignment__specimen__parent_sample=sample,
+            specification_limit__specification_set=spec_set,
+            deviation__isnull=True,
+        ).exclude(id__in=kept_ids).delete()
         return reviews
